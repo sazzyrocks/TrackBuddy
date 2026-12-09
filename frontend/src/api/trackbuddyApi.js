@@ -1,17 +1,7 @@
-import {
-  SAMPLE_CURRENT_USER,
-  SAMPLE_GROUPS,
-  SAMPLE_MONTHLY_SPENDING,
-  SAMPLE_NOTIFICATIONS,
-  SAMPLE_RECENT_EXPENSES,
-  SAMPLE_SIMPLIFIED_BALANCES,
-} from '../data/mockData';
-
 /**
- * Toggle USE_MOCK_API to false once the C++ REST server (http://localhost:8080)
- * is running. Vite proxies `/api/*` to the C++ backend automatically.
+ * TrackBuddy REST client connected to the C++ backend (proxied via `/api` in Vite
+ * or configured via `VITE_API_BASE_URL`).
  */
-const USE_MOCK_API = true;
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 async function request(path, options = {}) {
@@ -29,85 +19,154 @@ async function request(path, options = {}) {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      localStorage.removeItem('tb_jwt_token');
+      localStorage.removeItem('tb_user');
+    }
     throw new Error(payload.error || `Request failed (${response.status})`);
   }
   return payload;
 }
 
 export const trackbuddyApi = {
-  async login({ email, password }) {
-    if (!USE_MOCK_API) {
-      return request('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
-    }
-    await new Promise((r) => setTimeout(r, 250));
-    return {
-      token: 'mock-jwt-token',
-      user: { ...SAMPLE_CURRENT_USER, email: email || SAMPLE_CURRENT_USER.email },
-    };
+  // Auth & Profile
+  login(credentials) {
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    });
   },
 
-  async signup({ name, email, password }) {
-    if (!USE_MOCK_API) {
-      return request('/auth/signup', {
-        method: 'POST',
-        body: JSON.stringify({ name, email, password }),
-      });
-    }
-    await new Promise((r) => setTimeout(r, 250));
-    return {
-      token: 'mock-jwt-token',
-      user: {
-        ...SAMPLE_CURRENT_USER,
-        name: name || SAMPLE_CURRENT_USER.name,
-        email,
-        initials: (name || 'AM')
-          .split(' ')
-          .map((part) => part[0])
-          .join('')
-          .slice(0, 2)
-          .toUpperCase(),
-      },
-    };
+  signup(payload) {
+    return request('/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
-  async getDashboard() {
-    if (!USE_MOCK_API) {
-      return request('/dashboard');
-    }
-    await new Promise((r) => setTimeout(r, 150));
-    const totalExpensesCents = SAMPLE_GROUPS.reduce((sum, g) => sum + g.totalSpendCents, 0);
-    const youOweCents = SAMPLE_GROUPS.filter((g) => g.yourNetCents < 0).reduce(
-      (sum, g) => sum + Math.abs(g.yourNetCents),
-      0
-    );
-    const owedToYouCents = SAMPLE_GROUPS.filter((g) => g.yourNetCents > 0).reduce(
-      (sum, g) => sum + g.yourNetCents,
-      0
-    );
-
-    return {
-      summary: {
-        totalExpensesCents,
-        youOweCents,
-        owedToYouCents,
-        netBalanceCents: owedToYouCents - youOweCents,
-      },
-      groups: SAMPLE_GROUPS,
-      recentExpenses: SAMPLE_RECENT_EXPENSES,
-      monthlySpending: SAMPLE_MONTHLY_SPENDING,
-      simplifiedBalances: SAMPLE_SIMPLIFIED_BALANCES,
-      notifications: SAMPLE_NOTIFICATIONS,
-    };
+  forgotPassword(email) {
+    return request('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
   },
 
-  async getGroups() {
-    if (!USE_MOCK_API) {
-      return request('/groups');
-    }
-    await new Promise((r) => setTimeout(r, 120));
-    return { groups: SAMPLE_GROUPS };
+  getProfile() {
+    return request('/users/me');
+  },
+
+  updateProfile(payload) {
+    return request('/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  searchUsers(query = '') {
+    return request(`/users?q=${encodeURIComponent(query)}`);
+  },
+
+  // Dashboard & Analytics
+  getDashboard() {
+    return request('/dashboard');
+  },
+
+  getAnalytics() {
+    return request('/analytics');
+  },
+
+  // Groups & Members
+  getGroups() {
+    return request('/groups');
+  },
+
+  createGroup(payload) {
+    return request('/groups', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getGroupDetails(groupId) {
+    return request(`/groups/${groupId}`);
+  },
+
+  deleteGroup(groupId) {
+    return request(`/groups/${groupId}`, { method: 'DELETE' });
+  },
+
+  addGroupMember(groupId, payload) {
+    return request(`/groups/${groupId}/members`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  removeGroupMember(groupId, userId) {
+    return request(`/groups/${groupId}/members/${userId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Expenses & Split Preview
+  previewSplit(payload) {
+    return request('/splits/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getGroupExpenses(groupId) {
+    return request(`/groups/${groupId}/expenses`);
+  },
+
+  createExpense(groupId, payload) {
+    return request(`/groups/${groupId}/expenses`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getExpense(expenseId) {
+    return request(`/expenses/${expenseId}`);
+  },
+
+  updateExpense(expenseId, payload) {
+    return request(`/expenses/${expenseId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteExpense(expenseId) {
+    return request(`/expenses/${expenseId}`, {
+      method: 'DELETE',
+    });
+  },
+
+  // Balances & Settlements
+  getBalances() {
+    return request('/balances');
+  },
+
+  getGroupBalances(groupId) {
+    return request(`/groups/${groupId}/balances`);
+  },
+
+  getSettlements() {
+    return request('/settlements');
+  },
+
+  recordSettlement(groupId, payload) {
+    return request(`/groups/${groupId}/settlements`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  markSettled(settlementId) {
+    return request(`/settlements/${settlementId}/settle`, {
+      method: 'PATCH',
+    });
   },
 };
