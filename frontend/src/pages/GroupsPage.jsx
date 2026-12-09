@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Users } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
+import { useAuth } from '../context/AuthContext';
 import { formatCents } from '../utils/money';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Badge } from '../components/ui/Badge';
@@ -12,6 +13,8 @@ import { ErrorBanner } from '../components/ui/ErrorBanner';
 const CATEGORIES = ['All', 'Trips', 'Home', 'Friends', 'Events'];
 
 export function GroupsPage() {
+  const { user } = useAuth();
+  const currency = user?.defaultCurrency || 'USD';
   const [groups, setGroups] = useState([]);
   const [category, setCategory] = useState('All');
   const [query, setQuery] = useState('');
@@ -133,15 +136,15 @@ export function GroupsPage() {
                       Total Spend
                     </p>
                     <p className="money-figure mt-0.5 text-base font-bold text-charcoal">
-                      {formatCents(group.totalSpendCents)}
+                      {formatCents(group.totalSpendCents, currency)}
                     </p>
                   </div>
                   <Badge variant={netVariant} className="money-figure">
                     {group.yourNetCents === 0
                       ? 'Settled'
                       : group.yourNetCents > 0
-                        ? `Owed ${formatCents(group.yourNetCents)}`
-                        : `You owe ${formatCents(Math.abs(group.yourNetCents))}`}
+                        ? `Owed ${formatCents(group.yourNetCents, currency)}`
+                        : `You owe ${formatCents(Math.abs(group.yourNetCents), currency)}`}
                   </Badge>
                 </div>
               </Link>
