@@ -7,8 +7,8 @@ import { ErrorBanner } from '../components/ui/ErrorBanner';
 export function AuthPage() {
   const [mode, setMode] = useState('login'); // 'login' | 'signup' | 'forgot'
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('aarav@trackbuddy.app');
-  const [password, setPassword] = useState('TrackBuddy!2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [resetSent, setResetSent] = useState(false);
@@ -35,7 +35,7 @@ export function AuthPage() {
     setLoading(true);
     try {
       if (mode === 'forgot') {
-        await new Promise((r) => setTimeout(r, 250));
+        await trackbuddyApi.forgotPassword(email);
         setResetSent(true);
       } else if (mode === 'signup') {
         await signup({ name, email, password });
@@ -73,10 +73,10 @@ export function AuthPage() {
           </div>
 
           <div className="mt-8 rounded-2xl border border-zinc-700 bg-zinc-900/70 p-4 text-xs text-zinc-300">
-            <p className="font-semibold text-brand">Demo Mode Active</p>
+            <p className="font-semibold text-brand">Connected to TrackBuddy C++ API</p>
             <p className="mt-1">
-              Pre-filled credentials let you explore the dashboard immediately before connecting the
-              C++ MySQL backend.
+              Sign up with a new account or log in to sync groups, bill splits, and settlements
+              directly with MySQL 8.0.
             </p>
           </div>
         </div>
