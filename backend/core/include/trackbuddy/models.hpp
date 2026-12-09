@@ -23,6 +23,7 @@ struct User {
   std::string name;
   std::string email;
   std::string default_currency = "USD";
+  Cents monthly_budget_cents = 0;  // 0 = unset
 };
 
 struct Group {
@@ -36,7 +37,7 @@ struct Group {
 struct SplitShare {
   UserId user_id = 0;
   Cents share_cents = 0;
-  std::uint32_t percentage_bps = 0;  // 10000 = 100.00%
+  std::uint32_t percentage_bps = 0; // 10000 = 100.00%
 };
 
 struct Expense {
@@ -48,7 +49,7 @@ struct Expense {
   Cents amount_cents = 0;
   std::string category = "General";
   SplitType split_type = SplitType::Equal;
-  std::string expense_date;  // YYYY-MM-DD
+  std::string expense_date; // YYYY-MM-DD
   std::vector<SplitShare> splits;
 };
 
@@ -67,7 +68,7 @@ struct MemberBalance {
   UserId user_id = 0;
   Cents total_paid_cents = 0;
   Cents total_owed_cents = 0;
-  Cents net_cents = 0;  // > 0: receivable, < 0: payable
+  Cents net_cents = 0; // > 0: receivable, < 0: payable
 };
 
 struct SimplifiedTransfer {
@@ -76,6 +77,6 @@ struct SimplifiedTransfer {
   Cents amount_cents = 0;
 };
 
-}  // namespace trackbuddy
+} // namespace trackbuddy
 
-#endif  // TRACKBUDDY_MODELS_HPP
+#endif // TRACKBUDDY_MODELS_HPP
