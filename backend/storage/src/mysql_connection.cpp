@@ -1,6 +1,7 @@
 #include "trackbuddy/storage/mysql_connection.hpp"
 
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <sstream>
@@ -9,19 +10,18 @@
 namespace trackbuddy {
 namespace storage {
 
-MySqlConnection::MySqlConnection(const DatabaseConfig& config) {
+MySqlConnection::MySqlConnection(const DatabaseConfig &config) {
   connect(config);
 }
 
-MySqlConnection::~MySqlConnection() {
-  close();
-}
+MySqlConnection::~MySqlConnection() { close(); }
 
-MySqlConnection::MySqlConnection(MySqlConnection&& other) noexcept : conn_(other.conn_) {
+MySqlConnection::MySqlConnection(MySqlConnection &&other) noexcept
+    : conn_(other.conn_) {
   other.conn_ = nullptr;
 }
 
-MySqlConnection& MySqlConnection::operator=(MySqlConnection&& other) noexcept {
+MySqlConnection &MySqlConnection::operator=(MySqlConnection &&other) noexcept {
   if (this != &other) {
     close();
     conn_ = other.conn_;
@@ -30,7 +30,7 @@ MySqlConnection& MySqlConnection::operator=(MySqlConnection&& other) noexcept {
   return *this;
 }
 
-void MySqlConnection::connect(const DatabaseConfig& config) {
+void MySqlConnection::connect(const DatabaseConfig &config) {
   close();
   conn_ = mysql_init(nullptr);
   if (!conn_) {
@@ -39,24 +39,17 @@ void MySqlConnection::connect(const DatabaseConfig& config) {
 
   mysql_options(conn_, MYSQL_SET_CHARSET_NAME, "utf8mb4");
 
-  if (!mysql_real_connect(
-          conn_,
-          config.host.c_str(),
-          config.user.c_str(),
-          config.password.c_str(),
-          config.name.c_str(),
-          config.port,
-          nullptr,
-          0)) {
+  if (!mysql_real_connect(conn_, config.host.c_str(), config.user.c_str(),
+                          config.password.c_str(), config.name.c_str(),
+                          config.port, nullptr, 0)) {
     const std::string err = mysql_error(conn_);
     close();
     throw std::runtime_error("MySQL connection failed: " + err);
   }
 }
 
-void MySqlConnection::connect_and_migrate(
-    const DatabaseConfig& config,
-    const std::string& schema_sql_path) {
+void MySqlConnection::connect_and_migrate(const DatabaseConfig &config,
+                                          const std::string &schema_sql_path) {
   for (unsigned char c : config.name) {
     if (!std::isalnum(c) && c != '_') {
       throw std::runtime_error("Invalid DB_NAME characters: " + config.name);
@@ -71,27 +64,21 @@ void MySqlConnection::connect_and_migrate(
 
   mysql_options(conn_, MYSQL_SET_CHARSET_NAME, "utf8mb4");
 
-  if (!mysql_real_connect(
-          conn_,
-          config.host.c_str(),
-          config.user.c_str(),
-          config.password.c_str(),
-          nullptr,
-          config.port,
-          nullptr,
-          0)) {
+  if (!mysql_real_connect(conn_, config.host.c_str(), config.user.c_str(),
+                          config.password.c_str(), nullptr, config.port,
+                          nullptr, 0)) {
     const std::string err = mysql_error(conn_);
     close();
     throw std::runtime_error("MySQL connection failed: " + err);
   }
 
-  execute(
-      "CREATE DATABASE IF NOT EXISTS `" + config.name +
-      "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
+  execute("CREATE DATABASE IF NOT EXISTS `" + config.name +
+          "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
   if (mysql_select_db(conn_, config.name.c_str()) != 0) {
     const std::string err = mysql_error(conn_);
     close();
-    throw std::runtime_error("Failed to select database '" + config.name + "': " + err);
+    throw std::runtime_error("Failed to select database '" + config.name +
+                             "': " + err);
   }
 
   std::ifstream schema_file(schema_sql_path);
@@ -103,7 +90,8 @@ void MySqlConnection::connect_and_migrate(
   std::string line;
   while (std::getline(schema_file, line)) {
     std::size_t first = 0;
-    while (first < line.size() && std::isspace(static_cast<unsigned char>(line[first]))) {
+    while (first < line.size() &&
+           std::isspace(static_cast<unsigned char>(line[first]))) {
       ++first;
     }
     if (line.compare(first, 2, "--") == 0) {
@@ -116,19 +104,37 @@ void MySqlConnection::connect_and_migrate(
   std::string stmt;
   while (std::getline(stream, stmt, ';')) {
     std::size_t start = 0;
-    while (start < stmt.size() && std::isspace(static_cast<unsigned char>(stmt[start]))) {
+    while (start < stmt.size() &&
+           std::isspace(static_cast<unsigned char>(stmt[start]))) {
       ++start;
     }
     std::size_t end = stmt.size();
-    while (end > start && std::isspace(static_cast<unsigned char>(stmt[end - 1]))) {
+    while (end > start &&
+           std::isspace(static_cast<unsigned char>(stmt[end - 1]))) {
       --end;
     }
-    if (start >= end) continue;
+    if (start >= end)
+      continue;
     const std::string sql = stmt.substr(start, end - start);
     if (sql.rfind("CREATE DATABASE", 0) == 0 || sql.rfind("USE ", 0) == 0) {
       continue;
     }
     execute(sql);
+  }
+
+  // Idempotent column migration for existing `users` tables
+  const std::string col_check =
+      "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+      "WHERE TABLE_SCHEMA = '" +
+      config.name + "' AND TABLE_NAME = 'users' AND COLUMN_NAME = 'monthly_budget_cents'";
+  if (mysql_query(conn_, col_check.c_str()) == 0) {
+    MYSQL_RES* res = mysql_store_result(conn_);
+    MYSQL_ROW row = res ? mysql_fetch_row(res) : nullptr;
+    const bool has_col = row && row[0] && std::strtol(row[0], nullptr, 10) > 0;
+    if (res) mysql_free_result(res);
+    if (!has_col) {
+      execute("ALTER TABLE users ADD COLUMN monthly_budget_cents BIGINT NULL DEFAULT NULL");
+    }
   }
 }
 
@@ -139,22 +145,22 @@ void MySqlConnection::close() noexcept {
   }
 }
 
-bool MySqlConnection::is_connected() const noexcept {
-  return conn_ != nullptr;
-}
+bool MySqlConnection::is_connected() const noexcept { return conn_ != nullptr; }
 
-void MySqlConnection::execute(const std::string& sql) {
+void MySqlConnection::execute(const std::string &sql) {
   if (!conn_) {
     throw std::runtime_error("Cannot execute SQL on closed MySQL connection.");
   }
   if (mysql_query(conn_, sql.c_str()) != 0) {
-    throw std::runtime_error(std::string("MySQL query error: ") + mysql_error(conn_));
+    throw std::runtime_error(std::string("MySQL query error: ") +
+                             mysql_error(conn_));
   }
 }
 
 std::uint64_t MySqlConnection::last_insert_id() const {
   if (!conn_) {
-    throw std::runtime_error("Cannot read insert ID from closed MySQL connection.");
+    throw std::runtime_error(
+        "Cannot read insert ID from closed MySQL connection.");
   }
   return static_cast<std::uint64_t>(mysql_insert_id(conn_));
 }
@@ -162,7 +168,7 @@ std::uint64_t MySqlConnection::last_insert_id() const {
 // -----------------------------------------------------------------------------
 // TransactionGuard
 // -----------------------------------------------------------------------------
-TransactionGuard::TransactionGuard(MySqlConnection& conn) : conn_(conn) {
+TransactionGuard::TransactionGuard(MySqlConnection &conn) : conn_(conn) {
   conn_.execute("START TRANSACTION");
   active_ = true;
 }
@@ -174,13 +180,15 @@ TransactionGuard::~TransactionGuard() {
 }
 
 void TransactionGuard::commit() {
-  if (!active_) return;
+  if (!active_)
+    return;
   conn_.execute("COMMIT");
   active_ = false;
 }
 
 void TransactionGuard::rollback() noexcept {
-  if (!active_) return;
+  if (!active_)
+    return;
   try {
     conn_.execute("ROLLBACK");
   } catch (...) {
@@ -191,15 +199,17 @@ void TransactionGuard::rollback() noexcept {
 // -----------------------------------------------------------------------------
 // MySqlStatement
 // -----------------------------------------------------------------------------
-MySqlStatement::MySqlStatement(MySqlConnection& conn, const std::string& sql) {
+MySqlStatement::MySqlStatement(MySqlConnection &conn, const std::string &sql) {
   if (!conn.handle()) {
-    throw std::runtime_error("Cannot prepare statement on closed MySQL connection.");
+    throw std::runtime_error(
+        "Cannot prepare statement on closed MySQL connection.");
   }
   stmt_ = mysql_stmt_init(conn.handle());
   if (!stmt_) {
     throw std::runtime_error("mysql_stmt_init() failed.");
   }
-  if (mysql_stmt_prepare(stmt_, sql.c_str(), static_cast<unsigned long>(sql.size())) != 0) {
+  if (mysql_stmt_prepare(stmt_, sql.c_str(),
+                         static_cast<unsigned long>(sql.size())) != 0) {
     const std::string err = mysql_stmt_error(stmt_);
     mysql_stmt_close(stmt_);
     stmt_ = nullptr;
@@ -264,7 +274,7 @@ void MySqlStatement::bind_uint32(std::uint32_t value) {
   binds_.push_back(b);
 }
 
-void MySqlStatement::bind_string(const std::string& value) {
+void MySqlStatement::bind_string(const std::string &value) {
   auto slot = std::unique_ptr<ParamStorage>(new ParamStorage());
   slot->str = value;
   slot->length = static_cast<unsigned long>(slot->str.size());
@@ -272,7 +282,7 @@ void MySqlStatement::bind_string(const std::string& value) {
   MYSQL_BIND b;
   std::memset(&b, 0, sizeof(b));
   b.buffer_type = MYSQL_TYPE_STRING;
-  b.buffer = const_cast<char*>(slot->str.data());
+  b.buffer = const_cast<char *>(slot->str.data());
   b.buffer_length = slot->length;
   b.length = &slot->length;
   b.is_null = &slot->is_null;
@@ -297,11 +307,13 @@ void MySqlStatement::bind_null() {
 void MySqlStatement::execute() {
   if (!binds_.empty()) {
     if (mysql_stmt_bind_param(stmt_, binds_.data()) != 0) {
-      throw std::runtime_error(std::string("mysql_stmt_bind_param() failed: ") + mysql_stmt_error(stmt_));
+      throw std::runtime_error(std::string("mysql_stmt_bind_param() failed: ") +
+                               mysql_stmt_error(stmt_));
     }
   }
   if (mysql_stmt_execute(stmt_) != 0) {
-    throw std::runtime_error(std::string("mysql_stmt_execute() failed: ") + mysql_stmt_error(stmt_));
+    throw std::runtime_error(std::string("mysql_stmt_execute() failed: ") +
+                             mysql_stmt_error(stmt_));
   }
 }
 
@@ -309,5 +321,5 @@ std::uint64_t MySqlStatement::insert_id() const {
   return static_cast<std::uint64_t>(mysql_stmt_insert_id(stmt_));
 }
 
-}  // namespace storage
-}  // namespace trackbuddy
+} // namespace storage
+} // namespace trackbuddy
