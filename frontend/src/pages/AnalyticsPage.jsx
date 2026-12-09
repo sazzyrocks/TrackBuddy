@@ -1,0 +1,204 @@
+import { useEffect, useState } from 'react';
+import { BarChart3, PieChart as PieIcon, Users, Wallet } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { trackbuddyApi } from '../api/trackbuddyApi';
+import { useAuth } from '../context/AuthContext';
+import { formatCents } from '../utils/money';
+import { PageHeader } from '../components/ui/PageHeader';
+import { StatCard } from '../components/ui/StatCard';
+import { EmptyState } from '../components/ui/EmptyState';
+import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
+import { ErrorBanner } from '../components/ui/ErrorBanner';
+
+const CATEGORY_COLORS = ['#f97316', '#18181b', '#fb923c', '#52525b', '#fdba74', '#a1a1aa'];
+
+export function AnalyticsPage() {
+  const { user } = useAuth();
+  const currency = user?.defaultCurrency || 'USD';
+
+  const [report, setReport] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    trackbuddyApi
+      .getAnalytics()
+      .then((res) => {
+        if (active) setReport(res);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Unable to load analytics.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading) return <LoadingSkeleton rows={4} />;
+
+  const monthly = report?.monthly || [];
+  const byCategory = report?.byCategory || [];
+  const byMember = report?.byMember || [];
+  const byGroup = report?.byGroup || [];
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Analytics Dashboard"
+        subtitle="Monthly expenditure, category split, member contributions, and group trends."
+      />
+
+      <ErrorBanner message={error} />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Total Tracked Spend"
+          value={formatCents(report?.grandTotalCents || 0, currency)}
+          subtitle="Across all your groups"
+          tone="accent"
+          icon={Wallet}
+        />
+        <StatCard
+          label="Your Cumulative Share"
+          value={formatCents(report?.viewerTotalShareCents || 0, currency)}
+          subtitle="Your personal portion of shared bills"
+          icon={Users}
+        />
+        <StatCard
+          label="Active Categories"
+          value={String(byCategory.length)}
+          subtitle="Expense categories tracked"
+          icon={PieIcon}
+        />
+      </div>
+
+      {monthly.length === 0 && byCategory.length === 0 ? (
+        <EmptyState
+          icon={BarChart3}
+          title="No analytics data yet"
+          description="Record expenses in your groups to unlock spending trends and category breakdowns."
+          actionLabel="Add Expense"
+          actionTo="/expenses/new"
+        />
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Monthly Spending */}
+          <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-7">
+            <h2 className="font-display text-lg font-bold text-charcoal">Monthly Expenses</h2>
+            <p className="mb-4 text-xs text-charcoal-muted">Group total vs. your personal share</p>
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthly} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip />
+                  <Bar dataKey="total" name="Total" fill="#fed7aa" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="yourShare" name="Your Share" fill="#f97316" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          {/* Category-wise Expenditure */}
+          <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-5">
+            <h2 className="font-display text-lg font-bold text-charcoal">
+              Category Expenditure
+            </h2>
+            <p className="mb-3 text-xs text-charcoal-muted">Where shared money goes</p>
+            <div className="h-48 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={byCategory}
+                    dataKey="total"
+                    nameKey="category"
+                    innerRadius={45}
+                    outerRadius={75}
+                    paddingAngle={3}
+                  >
+                    {byCategory.map((entry, idx) => (
+                      <Cell
+                        key={entry.category}
+                        fill={CATEGORY_COLORS[idx % CATEGORY_COLORS.length]}
+                      />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            <ul className="mt-2 space-y-1.5">
+              {byCategory.map((cat, idx) => (
+                <li key={cat.category} className="flex items-center justify-between text-xs">
+                  <span className="flex items-center gap-2 font-medium text-charcoal">
+                    <span
+                      className="inline-block h-2.5 w-2.5 rounded-full"
+                      style={{ backgroundColor: CATEGORY_COLORS[idx % CATEGORY_COLORS.length] }}
+                    />
+                    {cat.category} ({cat.count})
+                  </span>
+                  <span className="money-figure font-semibold text-charcoal">
+                    {formatCents(cat.totalCents, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* Individual Member Breakdown */}
+          <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-6">
+            <h2 className="font-display text-lg font-bold text-charcoal">
+              Individual Spending Breakdown
+            </h2>
+            <p className="mb-4 text-xs text-charcoal-muted">Paid upfront vs. fair share</p>
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={byMember} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                  <XAxis dataKey="userName" tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip />
+                  <Bar dataKey="paid" name="Paid" fill="#f97316" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="fairShare" name="Fair Share" fill="#18181b" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+
+          {/* Group Spending Comparison */}
+          <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-6">
+            <h2 className="font-display text-lg font-bold text-charcoal">Group Spending Trends</h2>
+            <p className="mb-4 text-xs text-charcoal-muted">Total spend per group</p>
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={byGroup} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
+                  <XAxis dataKey="groupName" tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip />
+                  <Bar dataKey="total" name="Group Spend" fill="#f97316" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
