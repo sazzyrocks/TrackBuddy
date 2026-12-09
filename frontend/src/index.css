@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #fafaf9;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f4f5;
+  --color-border-subtle: #e4e4e7;
+
+  --color-charcoal: #18181b;
+  --color-charcoal-muted: #52525b;
+  --color-charcoal-soft: #71717a;
+
+  --color-brand: #f97316;
+  --color-brand-hover: #ea580c;
+  --color-brand-soft: #fff7ed;
+  --color-brand-border: #fed7aa;
+
+  --color-positive: #15803d;
+  --color-positive-soft: #f0fdf4;
+  --color-negative: #dc2626;
+  --color-negative-soft: #fef2f2;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-sans);
+  color: var(--color-charcoal);
+  background-color: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background-color: var(--color-canvas);
+  color: var(--color-charcoal);
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.money-figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(24 24 27 / 0.45);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Post-interaction form validation (modern-web-guidance: validate-input-after-interaction) */
+.tb-input:is(:user-invalid, .user-invalid-fallback) {
+  border-color: var(--color-negative);
+  background-color: var(--color-negative-soft);
+}
+
+.tb-input:is(:user-invalid, .user-invalid-fallback) + .tb-error-msg {
+  display: flex;
+}
+
+.tb-input:user-valid {
+  border-color: var(--color-positive);
+}
+
+.tb-error-msg {
+  display: none;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
