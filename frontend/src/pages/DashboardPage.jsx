@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   CheckCircle2,
   Plus,
+  ReceiptText,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -67,6 +68,7 @@ export function DashboardPage() {
 
   if (loading) return <LoadingSkeleton rows={4} />;
 
+  const currency = user?.defaultCurrency || 'USD';
   const summary = data?.summary || {
     totalExpensesCents: 0,
     youOweCents: 0,
@@ -109,28 +111,28 @@ export function DashboardPage() {
       <section aria-label="Financial summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total Group Spend"
-          value={formatCents(summary.totalExpensesCents)}
+          value={formatCents(summary.totalExpensesCents, currency)}
           subtitle={`Across ${groups.length} active groups`}
           tone="accent"
           icon={Wallet}
         />
         <StatCard
           label="Owed To You"
-          value={formatCents(summary.owedToYouCents)}
+          value={formatCents(summary.owedToYouCents, currency)}
           subtitle="Receivable from group members"
           tone="positive"
           icon={ArrowDownLeft}
         />
         <StatCard
           label="You Owe"
-          value={formatCents(summary.youOweCents)}
+          value={formatCents(summary.youOweCents, currency)}
           subtitle="Pending outgoing settlements"
           tone="negative"
           icon={ArrowUpRight}
         />
         <StatCard
           label="Net Position"
-          value={formatCents(summary.netBalanceCents, 'USD', { showSign: true })}
+          value={formatCents(summary.netBalanceCents, currency, { showSign: true })}
           subtitle={summary.netBalanceCents >= 0 ? 'Overall net positive' : 'Overall net payable'}
           tone={summary.netBalanceCents >= 0 ? 'positive' : 'negative'}
         />
@@ -312,16 +314,27 @@ export function DashboardPage() {
                 Latest shared bills with transparent split impact
               </p>
             </div>
+          {groups.length > 0 && (
             <Link
-              to="/groups/g1/expenses"
+              to={`/groups/${groups[0].id}/expenses`}
               className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
             >
               Expense history
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
+          )}
           </div>
 
-          <ul className="divide-y divide-border-subtle">
+          {recentExpenses.length === 0 ? (
+            <EmptyState
+              icon={ReceiptText}
+              title="No expenses yet"
+              description="Record your first shared bill to see who lent or owes."
+              actionLabel="Add Expense"
+              actionTo="/expenses/new"
+            />
+          ) : (
+            <ul className="divide-y divide-border-subtle">
             {recentExpenses.map((exp) => (
               <li key={exp.id} className="py-3 first:pt-0 last:pb-0">
                 <Link
@@ -357,7 +370,8 @@ export function DashboardPage() {
                 </Link>
               </li>
             ))}
-          </ul>
+            </ul>
+          )}
         </section>
       </div>
     </div>
