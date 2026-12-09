@@ -1,6 +1,5 @@
 import { createContext, useContext, useState } from 'react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
-import { SAMPLE_CURRENT_USER } from '../data/mockData';
 
 const AuthContext = createContext(null);
 
@@ -10,27 +9,40 @@ const TOKEN_STORAGE_KEY = 'tb_jwt_token';
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     try {
+      const token = localStorage.getItem(TOKEN_STORAGE_KEY);
       const saved = localStorage.getItem(USER_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : SAMPLE_CURRENT_USER;
+      if (!token || !saved || token === 'mock-jwt-token') {
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        localStorage.removeItem(USER_STORAGE_KEY);
+        return null;
+      }
+      return JSON.parse(saved);
     } catch {
-      return SAMPLE_CURRENT_USER;
+      return null;
     }
   });
 
+  const persistSession = (token, nextUser) => {
+    if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
   const login = async (credentials) => {
     const res = await trackbuddyApi.login(credentials);
-    localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
-    setUser(res.user);
+    persistSession(res.token, res.user);
     return res.user;
   };
 
   const signup = async (payload) => {
     const res = await trackbuddyApi.signup(payload);
-    localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(res.user));
-    setUser(res.user);
+    persistSession(res.token, res.user);
     return res.user;
+  };
+
+  const updateUser = (nextUser) => {
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+    setUser(nextUser);
   };
 
   const logout = () => {
@@ -40,7 +52,9 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), login, signup, logout }}>
+    <AuthContext.Provider
+      value={{ user, isAuthenticated: Boolean(user), login, signup, updateUser, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );
