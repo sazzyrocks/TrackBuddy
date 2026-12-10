@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, UserPlus, X } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
 import { useAuth } from '../context/AuthContext';
+import { toCents } from '../utils/money';
 import { PageHeader } from '../components/ui/PageHeader';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
@@ -14,6 +15,7 @@ export function CreateGroupPage() {
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Trips');
+  const [budgetInput, setBudgetInput] = useState('');
   const [memberEmailInput, setMemberEmailInput] = useState('');
   const [memberEmails, setMemberEmails] = useState([]);
   const [submitting, setSubmitting] = useState(false);
@@ -56,6 +58,7 @@ export function CreateGroupPage() {
       const res = await trackbuddyApi.createGroup({
         name: name.trim(),
         category,
+        budgetCents: budgetInput.trim() ? toCents(budgetInput) : 0,
         memberEmails,
       });
       navigate(`/groups/${res.group.id}`);
@@ -134,6 +137,26 @@ export function CreateGroupPage() {
             ))}
           </div>
         </fieldset>
+
+        <div>
+          <label htmlFor="group-budget" className="block text-sm font-semibold text-charcoal">
+            Group Budget <span className="font-normal text-charcoal-soft">(Optional)</span>
+          </label>
+          <span className="mt-0.5 block text-xs text-charcoal-soft">
+            Track total trip, event, or monthly flat spending against a shared target.
+          </span>
+          <input
+            id="group-budget"
+            name="budget"
+            type="number"
+            step="0.01"
+            min="0"
+            value={budgetInput}
+            onChange={(e) => setBudgetInput(e.target.value)}
+            placeholder="e.g., 1500.00"
+            className="money-figure mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+          />
+        </div>
 
         <div>
           <label htmlFor="member-email" className="block text-sm font-semibold text-charcoal">
