@@ -21,7 +21,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
-const CATEGORY_COLORS = ['#f97316', '#18181b', '#fb923c', '#52525b', '#fdba74', '#a1a1aa'];
+const CATEGORY_COLORS = ['#0E6E52', '#13211C', '#C27834', '#4B7F71', '#6C7B74', '#8FA89C'];
 
 const RANGE_OPTIONS = [
   { id: '3m', label: '3M' },
@@ -147,12 +147,21 @@ export function AnalyticsPage() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthly} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
-                  <XAxis dataKey="month" tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip />
-                  <Bar dataKey="total" name="Total" fill="#fed7aa" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="yourShare" name="Your Share" fill="#f97316" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    cursor={{ fill: '#E7E3D8' }}
+                    contentStyle={{
+                      backgroundColor: '#FCFBF8',
+                      color: '#13211C',
+                      borderRadius: '12px',
+                      border: '1px solid #D8D2C5',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="total" name="Total" fill="#9DCAB8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="yourShare" name="Your Share" fill="#0E6E52" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -213,12 +222,21 @@ export function AnalyticsPage() {
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byMember} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
-                  <XAxis dataKey="userName" tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip />
-                  <Bar dataKey="paid" name="Paid" fill="#f97316" radius={[6, 6, 0, 0]} />
-                  <Bar dataKey="fairShare" name="Fair Share" fill="#18181b" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
+                  <XAxis dataKey="userName" tick={{ fill: '#475750', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    cursor={{ fill: '#E7E3D8' }}
+                    contentStyle={{
+                      backgroundColor: '#FCFBF8',
+                      color: '#13211C',
+                      borderRadius: '12px',
+                      border: '1px solid #D8D2C5',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="paid" name="Paid" fill="#0E6E52" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="fairShare" name="Fair Share" fill="#13211C" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -231,11 +249,20 @@ export function AnalyticsPage() {
             <div className="h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={byGroup} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
-                  <XAxis dataKey="groupName" tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
-                  <Tooltip />
-                  <Bar dataKey="total" name="Group Spend" fill="#f97316" radius={[6, 6, 0, 0]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
+                  <XAxis dataKey="groupName" tick={{ fill: '#475750', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    cursor={{ fill: '#E7E3D8' }}
+                    contentStyle={{
+                      backgroundColor: '#FCFBF8',
+                      color: '#13211C',
+                      borderRadius: '12px',
+                      border: '1px solid #D8D2C5',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="total" name="Group Spend" fill="#0E6E52" radius={[6, 6, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
