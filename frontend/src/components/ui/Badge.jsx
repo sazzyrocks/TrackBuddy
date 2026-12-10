@@ -1,8 +1,8 @@
 const VARIANT_CLASSES = {
   neutral: 'bg-surface-muted text-charcoal-muted border-border-subtle',
   brand: 'bg-brand-soft text-brand-hover border-brand-border',
-  positive: 'bg-positive-soft text-positive border-emerald-200',
-  negative: 'bg-negative-soft text-negative border-red-200',
+  positive: 'bg-positive-soft text-positive border-positive/25',
+  negative: 'bg-negative-soft text-negative border-negative/25',
 };
 
 export function Badge({ children, variant = 'neutral', className = '' }) {
