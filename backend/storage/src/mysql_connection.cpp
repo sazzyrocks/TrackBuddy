@@ -17,7 +17,8 @@ MySqlConnection::MySqlConnection(const DatabaseConfig &config) {
 MySqlConnection::~MySqlConnection() { close(); }
 
 MySqlConnection::MySqlConnection(MySqlConnection &&other) noexcept
-    : conn_(other.conn_), last_config_(other.last_config_), has_config_(other.has_config_) {
+    : conn_(other.conn_), last_config_(other.last_config_),
+      has_config_(other.has_config_) {
   other.conn_ = nullptr;
   other.has_config_ = false;
 }
@@ -131,32 +132,45 @@ void MySqlConnection::connect_and_migrate(const DatabaseConfig &config,
   }
 
   // Idempotent column migrations for existing tables
-  auto ensure_column = [this, &config](const std::string& table,
-                                       const std::string& column,
-                                       const std::string& alter_sql) {
+  auto ensure_column = [this, &config](const std::string &table,
+                                       const std::string &column,
+                                       const std::string &alter_sql) {
     const std::string col_check =
         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
         "WHERE TABLE_SCHEMA = '" +
-        config.name + "' AND TABLE_NAME = '" + table + "' AND COLUMN_NAME = '" + column + "'";
+        config.name + "' AND TABLE_NAME = '" + table + "' AND COLUMN_NAME = '" +
+        column + "'";
     if (mysql_query(conn_, col_check.c_str()) == 0) {
-      MYSQL_RES* res = mysql_store_result(conn_);
+      MYSQL_RES *res = mysql_store_result(conn_);
       MYSQL_ROW row = res ? mysql_fetch_row(res) : nullptr;
-      const bool has_col = row && row[0] && std::strtol(row[0], nullptr, 10) > 0;
-      if (res) mysql_free_result(res);
+      const bool has_col =
+          row && row[0] && std::strtol(row[0], nullptr, 10) > 0;
+      if (res)
+        mysql_free_result(res);
       if (!has_col) {
         execute(alter_sql);
       }
     }
   };
 
-  ensure_column(
-      "users",
-      "monthly_budget_cents",
-      "ALTER TABLE users ADD COLUMN monthly_budget_cents BIGINT NULL DEFAULT NULL");
+  ensure_column("users", "monthly_budget_cents",
+                "ALTER TABLE users ADD COLUMN monthly_budget_cents BIGINT NULL "
+                "DEFAULT NULL");
+  ensure_column("expense_groups", "budget_cents",
+                "ALTER TABLE expense_groups ADD COLUMN budget_cents BIGINT "
+                "NULL DEFAULT NULL");
   ensure_column(
       "expense_groups",
-      "budget_cents",
-      "ALTER TABLE expense_groups ADD COLUMN budget_cents BIGINT NULL DEFAULT NULL");
+      "status",
+      "ALTER TABLE expense_groups ADD COLUMN status ENUM('ACTIVE', 'SETTLED') NOT NULL DEFAULT 'ACTIVE'");
+  ensure_column(
+      "expense_groups",
+      "default_split_type",
+      "ALTER TABLE expense_groups ADD COLUMN default_split_type ENUM('EQUAL', 'EXACT', 'PERCENT') NOT NULL DEFAULT 'EQUAL'");
+  ensure_column(
+      "expense_groups",
+      "settled_at",
+      "ALTER TABLE expense_groups ADD COLUMN settled_at TIMESTAMP NULL DEFAULT NULL");
 }
 
 void MySqlConnection::ensure_connected() {
@@ -171,7 +185,8 @@ void MySqlConnection::ensure_connected() {
     if (has_config_) {
       connect(last_config_);
     } else {
-      throw std::runtime_error(std::string("MySQL connection lost: ") + mysql_error(conn_));
+      throw std::runtime_error(std::string("MySQL connection lost: ") +
+                               mysql_error(conn_));
     }
   }
 }
