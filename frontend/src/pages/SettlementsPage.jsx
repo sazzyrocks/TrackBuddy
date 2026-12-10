@@ -28,6 +28,7 @@ export function SettlementsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -85,14 +86,18 @@ export function SettlementsPage() {
 
     setSubmitting(true);
     setError('');
+    setNotice('');
     try {
-      await trackbuddyApi.recordSettlement(selectedGroupId, {
+      const res = await trackbuddyApi.recordSettlement(selectedGroupId, {
         fromUserId: Number(fromUserId),
         toUserId: Number(toUserId),
         amountCents,
         status: 'SETTLED',
         note: note.trim(),
       });
+      if (res?.groupArchived) {
+        setNotice('Group fully settled! Moved from Active Queue to Previous Trips.');
+      }
       modalRef.current?.close();
       setAmountInput('');
       setNote('');
@@ -106,14 +111,18 @@ export function SettlementsPage() {
 
   const handleSettleRecommendation = async (rec) => {
     setError('');
+    setNotice('');
     try {
-      await trackbuddyApi.recordSettlement(rec.groupId, {
+      const res = await trackbuddyApi.recordSettlement(rec.groupId, {
         fromUserId: rec.fromUserId,
         toUserId: rec.toUserId,
         amountCents: rec.amountCents,
         status: 'SETTLED',
         note: 'Settled recommended transfer',
       });
+      if (res?.groupArchived) {
+        setNotice(`${rec.groupName} is fully settled and moved to Previous Trips.`);
+      }
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to mark settlement.');
@@ -122,8 +131,12 @@ export function SettlementsPage() {
 
   const handleMarkPendingSettled = async (settlementId) => {
     setError('');
+    setNotice('');
     try {
-      await trackbuddyApi.markSettled(settlementId);
+      const res = await trackbuddyApi.markSettled(settlementId);
+      if (res?.groupArchived) {
+        setNotice('Group is now fully settled and moved to Previous Trips.');
+      }
       await loadData();
     } catch (err) {
       setError(err.message || 'Failed to update settlement status.');
@@ -155,6 +168,15 @@ export function SettlementsPage() {
       />
 
       <ErrorBanner message={error} onRetry={loadData} />
+
+      {notice && (
+        <div
+          role="status"
+          className="rounded-2xl border border-emerald-200 bg-positive-soft px-4 py-3 text-sm font-medium text-positive"
+        >
+          {notice}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-5">
