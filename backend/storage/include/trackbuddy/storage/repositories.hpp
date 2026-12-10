@@ -17,23 +17,20 @@ struct UserRecord {
 class IUserRepository {
 public:
   virtual ~IUserRepository() = default;
-  virtual UserId create_user(
-      const std::string& name,
-      const std::string& email,
-      const std::string& password_hash,
-      const std::string& default_currency = "USD",
-      Cents monthly_budget_cents = 0) = 0;
-  virtual bool find_by_email(const std::string& email, UserRecord& out) = 0;
-  virtual bool find_by_id(UserId id, User& out) = 0;
-  virtual std::vector<User> list_by_ids(const std::vector<UserId>& ids) = 0;
-  virtual std::vector<User> search_users(const std::string& query) = 0;
-  virtual void update_profile(
-      UserId id,
-      const std::string& name,
-      const std::string& currency,
-      Cents monthly_budget_cents) = 0;
-  virtual void update_password(UserId id, const std::string& password_hash) = 0;
-  virtual void create_password_reset(UserId id, const std::string& token_hash) = 0;
+  virtual UserId create_user(const std::string &name, const std::string &email,
+                             const std::string &password_hash,
+                             const std::string &default_currency = "USD",
+                             Cents monthly_budget_cents = 0) = 0;
+  virtual bool find_by_email(const std::string &email, UserRecord &out) = 0;
+  virtual bool find_by_id(UserId id, User &out) = 0;
+  virtual std::vector<User> list_by_ids(const std::vector<UserId> &ids) = 0;
+  virtual std::vector<User> search_users(const std::string &query) = 0;
+  virtual void update_profile(UserId id, const std::string &name,
+                              const std::string &currency,
+                              Cents monthly_budget_cents) = 0;
+  virtual void update_password(UserId id, const std::string &password_hash) = 0;
+  virtual void create_password_reset(UserId id,
+                                     const std::string &token_hash) = 0;
 };
 
 class IGroupRepository {
@@ -42,10 +39,12 @@ public:
   virtual GroupId create_group(const std::string &name, GroupCategory category,
                                UserId creator_id,
                                const std::vector<UserId> &member_ids,
-                               Cents budget_cents = 0) = 0;
+                               Cents budget_cents = 0,
+                               SplitType default_split_type = SplitType::Equal) = 0;
   virtual std::vector<Group> list_for_user(UserId user_id) = 0;
   virtual bool find_by_id(GroupId group_id, Group &out) = 0;
   virtual void update_budget(GroupId group_id, Cents budget_cents) = 0;
+  virtual void update_status(GroupId group_id, GroupStatus status) = 0;
   virtual void delete_group(GroupId group_id) = 0;
   virtual void add_member(GroupId group_id, UserId user_id,
                           const std::string &role = "member") = 0;
