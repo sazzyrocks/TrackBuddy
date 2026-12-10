@@ -18,6 +18,13 @@ export function SplitBreakdownPage() {
   const [groupMembers, setGroupMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -37,11 +44,22 @@ export function SplitBreakdownPage() {
     return () => {
       active = false;
     };
-  }, [expenseId]);
+  }, [expenseId, reloadKey]);
 
   if (loading) return <LoadingSkeleton rows={3} />;
   if (!expense) {
-    return <ErrorBanner message={error || 'Expense not found.'} />;
+    return (
+      <div className="space-y-4">
+        <ErrorBanner message={error || 'Expense not found.'} onRetry={handleRetry} />
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-hover"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back to Dashboard
+        </Link>
+      </div>
+    );
   }
 
   const includedIds = new Set((expense.splits || []).map((s) => s.userId));
@@ -63,7 +81,7 @@ export function SplitBreakdownPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <div className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-4">
@@ -129,7 +147,7 @@ export function SplitBreakdownPage() {
             <div className="mt-2 flex flex-wrap gap-2">
               {excludedMembers.map((m) => (
                 <Badge key={m.id} variant="neutral">
-                  {m.name} ($0.00)
+                  {m.name} ({formatCents(0, currency)})
                 </Badge>
               ))}
             </div>
