@@ -5,6 +5,7 @@ import {
   BarChart3,
   Bell,
   CheckCircle2,
+  History,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -20,6 +21,7 @@ import { useAuth } from '../../context/AuthContext';
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/groups', label: 'Groups', icon: Users },
+  { to: '/previous-trips', label: 'Previous Trips', icon: History },
   { to: '/balances', label: 'Balances', icon: ArrowLeftRight },
   { to: '/settlements', label: 'Settlements', icon: CheckCircle2 },
   { to: '/analytics', label: 'Analytics', icon: BarChart3 },
