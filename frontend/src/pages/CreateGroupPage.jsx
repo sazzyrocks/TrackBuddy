@@ -28,6 +28,7 @@ export function CreateGroupPage() {
   const [individualShares, setIndividualShares] = useState({});
 
   const [submitting, setSubmitting] = useState(false);
+  const [createdGroup, setCreatedGroup] = useState(null);
   const [error, setError] = useState('');
 
   const addEmail = () => {
@@ -88,20 +89,30 @@ export function CreateGroupPage() {
 
     setError('');
     setSubmitting(true);
+    let targetGroup = createdGroup;
     try {
-      const res = await trackbuddyApi.createGroup({
-        name: name.trim(),
-        category,
-        budgetCents: budgetInput.trim() ? toCents(budgetInput) : 0,
-        defaultSplitType: splitMode,
-        memberEmails,
-      });
-
-      const createdId = res.group.id;
+      if (!targetGroup) {
+        const res = await trackbuddyApi.createGroup({
+          name: name.trim(),
+          category,
+          budgetCents: budgetInput.trim() ? toCents(budgetInput) : 0,
+          defaultSplitType: splitMode,
+          memberEmails,
+        });
+        let roster = res.resolvedMembers;
+        if (!Array.isArray(roster) || roster.length === 0) {
+          const details = await trackbuddyApi.getGroupDetails(res.group.id);
+          roster = details.members || [];
+        }
+        targetGroup = {
+          groupId: res.group.id,
+          resolvedMembers: roster,
+        };
+        setCreatedGroup(targetGroup);
+      }
 
       if (includeFirstBill) {
-        const details = await trackbuddyApi.getGroupDetails(createdId);
-        const roster = details.members || [];
+        const roster = targetGroup.resolvedMembers || [];
         const emailToUserId = {};
         for (const m of roster) {
           if (m.email) emailToUserId[m.email.toLowerCase()] = m.id;
@@ -120,7 +131,7 @@ export function CreateGroupPage() {
           };
         });
 
-        await trackbuddyApi.createExpense(createdId, {
+        await trackbuddyApi.createExpense(targetGroup.groupId, {
           paidById: payerId,
           title: billTitle.trim(),
           description: '',
@@ -130,17 +141,23 @@ export function CreateGroupPage() {
           date: new Date().toISOString().slice(0, 10),
           participants,
         });
-        navigate(`/groups/${createdId}`);
+        navigate(`/groups/${targetGroup.groupId}`);
         return;
       }
 
       if (startSplitAfter) {
-        navigate(`/expenses/new?groupId=${createdId}&splitType=${splitMode}`);
+        navigate(`/expenses/new?groupId=${targetGroup.groupId}&splitType=${splitMode}`);
       } else {
-        navigate(`/groups/${createdId}`);
+        navigate(`/groups/${targetGroup.groupId}`);
       }
     } catch (err) {
-      setError(err.message || 'Unable to create group.');
+      if (targetGroup) {
+        setError(
+          `Group "${name.trim()}" was created, but adding the initial bill failed: ${err.message || 'Unknown error'}. Adjust the bill below and retry without creating a duplicate group.`
+        );
+      } else {
+        setError(err.message || 'Unable to create group.');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -164,208 +181,231 @@ export function CreateGroupPage() {
 
       <ErrorBanner message={error} />
 
+      {createdGroup && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3 text-xs text-charcoal"
+        >
+          <span>
+            Group <strong>{name.trim()}</strong> is already saved. Retry adding the initial bill
+            below, or open the group now.
+          </span>
+          <Link
+            to={`/groups/${createdGroup.groupId}`}
+            className="font-semibold text-brand-hover underline"
+          >
+            Open Group →
+          </Link>
+        </div>
+      )}
+
       <form
         onSubmit={(e) => handleCreate(e)}
         noValidate
         className="space-y-6 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs"
       >
-        <div>
-          <label htmlFor="group-name" className="block text-sm font-semibold text-charcoal">
-            Group Name <span aria-hidden="true">*</span>
-          </label>
-          <input
-            id="group-name"
-            name="name"
-            type="text"
-            required
-            minLength={2}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., Goa Winter Escape"
-            className="tb-input mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
-          />
-          <p className="tb-error-msg mt-1 text-xs text-negative">
-            Enter a group name (at least 2 characters).
-          </p>
-        </div>
+        <fieldset disabled={Boolean(createdGroup)} className="space-y-6 disabled:opacity-75">
+          <legend className="visually-hidden">Group details</legend>
+          <div>
+            <label htmlFor="group-name" className="block text-sm font-semibold text-charcoal">
+              Group Name <span aria-hidden="true">*</span>
+            </label>
+            <input
+              id="group-name"
+              name="name"
+              type="text"
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Goa Winter Escape"
+              className="tb-input mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+            />
+            <p className="tb-error-msg mt-1 text-xs text-negative">
+              Enter a group name (at least 2 characters).
+            </p>
+          </div>
 
-        <fieldset>
-          <legend className="text-sm font-semibold text-charcoal">Group Category</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {CATEGORIES.map((cat) => (
+          <fieldset>
+            <legend className="text-sm font-semibold text-charcoal">Group Category</legend>
+            <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {CATEGORIES.map((cat) => (
+                <label
+                  key={cat}
+                  className={`flex cursor-pointer items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
+                    category === cat
+                      ? 'border-brand bg-brand-soft text-brand-hover'
+                      : 'border-border-subtle bg-canvas text-charcoal-muted hover:bg-surface-muted'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="category"
+                    value={cat}
+                    checked={category === cat}
+                    onChange={() => setCategory(cat)}
+                    className="visually-hidden"
+                  />
+                  {cat}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {/* Split Mode Prompt: Equal vs Individual */}
+          <fieldset>
+            <legend className="text-sm font-semibold text-charcoal">
+              How do you want to split bills?
+            </legend>
+            <p className="mt-0.5 text-xs text-charcoal-soft">
+              Choose Equal Splits or Individual Splits as your default split workflow for this group.
+            </p>
+            <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label
-                key={cat}
-                className={`flex cursor-pointer items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold transition-colors ${
-                  category === cat
-                    ? 'border-brand bg-brand-soft text-brand-hover'
-                    : 'border-border-subtle bg-canvas text-charcoal-muted hover:bg-surface-muted'
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                  splitMode === 'EQUAL'
+                    ? 'border-brand bg-brand-soft'
+                    : 'border-border-subtle bg-canvas hover:bg-surface-muted'
                 }`}
               >
                 <input
                   type="radio"
-                  name="category"
-                  value={cat}
-                  checked={category === cat}
-                  onChange={() => setCategory(cat)}
+                  name="splitMode"
+                  value="EQUAL"
+                  checked={splitMode === 'EQUAL'}
+                  onChange={() => setSplitMode('EQUAL')}
                   className="visually-hidden"
                 />
-                {cat}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {/* Split Mode Prompt: Equal vs Individual */}
-        <fieldset>
-          <legend className="text-sm font-semibold text-charcoal">
-            How do you want to split bills?
-          </legend>
-          <p className="mt-0.5 text-xs text-charcoal-soft">
-            Choose Equal Splits or Individual Splits as your default split workflow for this group.
-          </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
-                splitMode === 'EQUAL'
-                  ? 'border-brand bg-brand-soft'
-                  : 'border-border-subtle bg-canvas hover:bg-surface-muted'
-              }`}
-            >
-              <input
-                type="radio"
-                name="splitMode"
-                value="EQUAL"
-                checked={splitMode === 'EQUAL'}
-                onChange={() => setSplitMode('EQUAL')}
-                className="visually-hidden"
-              />
-              <span
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                  splitMode === 'EQUAL'
-                    ? 'bg-brand text-white'
-                    : 'bg-surface-muted text-charcoal-muted'
-                }`}
-              >
-                <Equal className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <span className="block text-sm font-bold text-charcoal">Equal Splits</span>
-                <span className="mt-0.5 block text-xs text-charcoal-muted">
-                  Divide shared bills evenly across all included members.
-                </span>
-              </div>
-            </label>
-
-            <label
-              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
-                splitMode === 'EXACT'
-                  ? 'border-brand bg-brand-soft'
-                  : 'border-border-subtle bg-canvas hover:bg-surface-muted'
-              }`}
-            >
-              <input
-                type="radio"
-                name="splitMode"
-                value="EXACT"
-                checked={splitMode === 'EXACT'}
-                onChange={() => setSplitMode('EXACT')}
-                className="visually-hidden"
-              />
-              <span
-                className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                  splitMode === 'EXACT'
-                    ? 'bg-brand text-white'
-                    : 'bg-surface-muted text-charcoal-muted'
-                }`}
-              >
-                <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div>
-                <span className="block text-sm font-bold text-charcoal">Individual Splits</span>
-                <span className="mt-0.5 block text-xs text-charcoal-muted">
-                  Assign custom amounts or percentages per individual member.
-                </span>
-              </div>
-            </label>
-          </div>
-        </fieldset>
-
-        <div>
-          <label htmlFor="group-budget" className="block text-sm font-semibold text-charcoal">
-            Group Budget <span className="font-normal text-charcoal-soft">(Optional)</span>
-          </label>
-          <span className="mt-0.5 block text-xs text-charcoal-soft">
-            Track total trip, event, or monthly flat spending against a shared target.
-          </span>
-          <input
-            id="group-budget"
-            name="budget"
-            type="number"
-            step="0.01"
-            min="0"
-            value={budgetInput}
-            onChange={(e) => setBudgetInput(e.target.value)}
-            placeholder="e.g., 1500.00"
-            className="money-figure mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
-          />
-        </div>
-
-        <div>
-          <label htmlFor="member-email" className="block text-sm font-semibold text-charcoal">
-            Add Registered Members (Optional)
-          </label>
-          <span id="member-email-hint" className="mt-0.5 block text-xs text-charcoal-soft">
-            Enter a friend&apos;s TrackBuddy email address. You can also add members later.
-          </span>
-          <div className="mt-2 flex gap-2">
-            <input
-              id="member-email"
-              name="memberEmail"
-              type="email"
-              aria-describedby="member-email-hint"
-              value={memberEmailInput}
-              onChange={(e) => setMemberEmailInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  addEmail();
-                }
-              }}
-              placeholder="friend@example.com"
-              className="flex-1 rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
-            />
-            <button
-              type="button"
-              onClick={addEmail}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted px-4 py-2 text-sm font-semibold text-charcoal hover:bg-border-subtle"
-            >
-              <UserPlus className="h-4 w-4" aria-hidden="true" />
-              Add
-            </button>
-          </div>
-
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-hover">
-              {user?.name || 'You'} (Admin)
-            </span>
-            {memberEmails.map((email) => (
-              <span
-                key={email}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-canvas px-3 py-1 text-xs font-semibold text-charcoal"
-              >
-                {email}
-                <button
-                  type="button"
-                  onClick={() => removeEmail(email)}
-                  aria-label={`Remove ${email}`}
-                  className="text-charcoal-soft hover:text-negative"
+                <span
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    splitMode === 'EQUAL'
+                      ? 'bg-brand text-white'
+                      : 'bg-surface-muted text-charcoal-muted'
+                  }`}
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </span>
-            ))}
+                  <Equal className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <span className="block text-sm font-bold text-charcoal">Equal Splits</span>
+                  <span className="mt-0.5 block text-xs text-charcoal-muted">
+                    Divide shared bills evenly across all included members.
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                  splitMode === 'EXACT'
+                    ? 'border-brand bg-brand-soft'
+                    : 'border-border-subtle bg-canvas hover:bg-surface-muted'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="splitMode"
+                  value="EXACT"
+                  checked={splitMode === 'EXACT'}
+                  onChange={() => setSplitMode('EXACT')}
+                  className="visually-hidden"
+                />
+                <span
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    splitMode === 'EXACT'
+                      ? 'bg-brand text-white'
+                      : 'bg-surface-muted text-charcoal-muted'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <span className="block text-sm font-bold text-charcoal">Individual Splits</span>
+                  <span className="mt-0.5 block text-xs text-charcoal-muted">
+                    Assign custom amounts or percentages per individual member.
+                  </span>
+                </div>
+              </label>
+            </div>
+          </fieldset>
+
+          <div>
+            <label htmlFor="group-budget" className="block text-sm font-semibold text-charcoal">
+              Group Budget <span className="font-normal text-charcoal-soft">(Optional)</span>
+            </label>
+            <span className="mt-0.5 block text-xs text-charcoal-soft">
+              Track total trip, event, or monthly flat spending against a shared target.
+            </span>
+            <input
+              id="group-budget"
+              name="budget"
+              type="number"
+              step="0.01"
+              min="0"
+              value={budgetInput}
+              onChange={(e) => setBudgetInput(e.target.value)}
+              placeholder="e.g., 1500.00"
+              className="money-figure mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+            />
           </div>
-        </div>
+
+          <div>
+            <label htmlFor="member-email" className="block text-sm font-semibold text-charcoal">
+              Add Registered Members (Optional)
+            </label>
+            <span id="member-email-hint" className="mt-0.5 block text-xs text-charcoal-soft">
+              Enter a friend&apos;s TrackBuddy email address. You can also add members later.
+            </span>
+            <div className="mt-2 flex gap-2">
+              <input
+                id="member-email"
+                name="memberEmail"
+                type="email"
+                aria-describedby="member-email-hint"
+                value={memberEmailInput}
+                onChange={(e) => setMemberEmailInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addEmail();
+                  }
+                }}
+                placeholder="friend@example.com"
+                className="flex-1 rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+              />
+              <button
+                type="button"
+                onClick={addEmail}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted px-4 py-2 text-sm font-semibold text-charcoal hover:bg-border-subtle"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                Add
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-hover">
+                {user?.name || 'You'} (Admin)
+              </span>
+              {memberEmails.map((email) => (
+                <span
+                  key={email}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-canvas px-3 py-1 text-xs font-semibold text-charcoal"
+                >
+                  {email}
+                  {!createdGroup && (
+                    <button
+                      type="button"
+                      onClick={() => removeEmail(email)}
+                      aria-label={`Remove ${email}`}
+                      className="text-charcoal-soft hover:text-negative"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              ))}
+            </div>
+          </div>
+        </fieldset>
 
         {/* Optional Initial Bill Right During Group Setup */}
         <div className="rounded-xl border border-border-subtle bg-canvas p-4">
@@ -520,7 +560,15 @@ export function CreateGroupPage() {
             className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-hover disabled:opacity-60"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {submitting ? 'Creating...' : includeFirstBill ? 'Create Group & Split' : 'Create Group'}
+            {submitting
+              ? 'Saving...'
+              : createdGroup
+                ? includeFirstBill
+                  ? 'Retry Initial Bill'
+                  : 'Open Created Group'
+                : includeFirstBill
+                  ? 'Create Group & Split'
+                  : 'Create Group'}
           </button>
         </div>
       </form>
