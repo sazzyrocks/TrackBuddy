@@ -23,10 +23,19 @@ import { ErrorBanner } from '../components/ui/ErrorBanner';
 
 const CATEGORY_COLORS = ['#f97316', '#18181b', '#fb923c', '#52525b', '#fdba74', '#a1a1aa'];
 
+const RANGE_OPTIONS = [
+  { id: '3m', label: '3M' },
+  { id: '6m', label: '6M' },
+  { id: '1y', label: '1Y' },
+  { id: 'all', label: 'All' },
+];
+
 export function AnalyticsPage() {
   const { user } = useAuth();
   const currency = user?.defaultCurrency || 'USD';
 
+  const [groupId, setGroupId] = useState('all');
+  const [range, setRange] = useState('all');
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -34,7 +43,7 @@ export function AnalyticsPage() {
   useEffect(() => {
     let active = true;
     trackbuddyApi
-      .getAnalytics()
+      .getAnalytics({ groupId, range })
       .then((res) => {
         if (active) setReport(res);
       })
@@ -47,10 +56,11 @@ export function AnalyticsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [groupId, range]);
 
   if (loading) return <LoadingSkeleton rows={4} />;
 
+  const groups = report?.groups || [];
   const monthly = report?.monthly || [];
   const byCategory = report?.byCategory || [];
   const byMember = report?.byMember || [];
@@ -61,6 +71,39 @@ export function AnalyticsPage() {
       <PageHeader
         title="Analytics Dashboard"
         subtitle="Monthly expenditure, category split, member contributions, and group trends."
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Filter analytics by group"
+              value={groupId}
+              onChange={(e) => setGroupId(e.target.value)}
+              className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-charcoal outline-none focus:border-brand"
+            >
+              <option value="all">All Groups</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+            <div className="inline-flex rounded-xl bg-surface-muted p-1">
+              {RANGE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setRange(opt.id)}
+                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    range === opt.id
+                      ? 'bg-surface text-charcoal shadow-xs'
+                      : 'text-charcoal-muted hover:text-charcoal'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        }
       />
 
       <ErrorBanner message={error} />
