@@ -337,7 +337,7 @@ export function CreateGroupPage() {
             <button
               type="button"
               onClick={addEmail}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted px-4 py-2 text-sm font-semibold text-charcoal hover:bg-zinc-200"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-border-subtle bg-surface-muted px-4 py-2 text-sm font-semibold text-charcoal hover:bg-border-subtle"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               Add
@@ -509,7 +509,7 @@ export function CreateGroupPage() {
               type="button"
               disabled={submitting}
               onClick={(e) => handleCreate(e, { startSplitAfter: true })}
-              className="inline-flex items-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand-hover hover:bg-orange-100 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl border border-brand-border bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand-hover hover:bg-brand-border/40 disabled:opacity-60"
             >
               Create &amp; Add First Split
             </button>
