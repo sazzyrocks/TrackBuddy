@@ -132,7 +132,7 @@ export function AuthPage() {
               <span className="font-display font-bold text-lg tracking-tight text-white">
                 TrackBuddy
               </span>
-              <span className="text-xs font-mono uppercase tracking-wider text-zinc-400">
+              <span className="text-xs font-mono uppercase tracking-wider text-white/55">
                 Ledger
               </span>
             </div>
@@ -141,31 +141,31 @@ export function AuthPage() {
           <div className="space-y-4">
             <h2 className="font-display text-3xl sm:text-4xl lg:text-[2.65rem] font-bold tracking-tight leading-[1.12] text-white">
               Every expense. Every friend.{' '}
-              <span className="text-brand">Sorted cleanly.</span>
+              <span className="text-[#5CE0B3]">Sorted cleanly.</span>
             </h2>
-            <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-white/65 leading-relaxed max-w-xl">
               Record shared bills in seconds using equal, exact, or percentage splits—then collapse
               tangled group debts into the minimum possible transfers.
             </p>
           </div>
 
           {/* Interactive Ledger Specimen (Architectural Hairline Grid) */}
-          <div className="border border-zinc-800 rounded-2xl bg-zinc-900/55 overflow-hidden">
-            <div className="px-5 py-4 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+          <div className="border border-white/10 rounded-2xl bg-[#0F1B17] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-mono uppercase tracking-wider text-zinc-400">
+                <p className="text-xs font-mono uppercase tracking-wider text-white/55">
                   Trip Ledger · Lisbon Autumn
                 </p>
                 <p className="text-sm font-semibold text-white mt-0.5">
                   4 members · Total logged{' '}
-                  <span className="money-figure text-zinc-200">$1,284.60</span>
+                  <span className="money-figure text-white/90">$1,284.60</span>
                 </p>
               </div>
 
               <div
                 role="tablist"
                 aria-label="Ledger computation view"
-                className="inline-flex p-1 rounded-lg bg-zinc-950 border border-zinc-800"
+                className="inline-flex p-1 rounded-lg bg-[#0A1310] border border-white/10"
               >
                 <button
                   type="button"
@@ -174,7 +174,7 @@ export function AuthPage() {
                   onClick={() => setLedgerTab('settled')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${ledgerTab === 'settled'
                       ? 'bg-brand text-white'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      : 'text-white/60 hover:text-white'
                     }`}
                 >
                   Min transfers (2)
@@ -186,7 +186,7 @@ export function AuthPage() {
                   onClick={() => setLedgerTab('raw')}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${ledgerTab === 'raw'
                       ? 'bg-brand text-white'
-                      : 'text-zinc-400 hover:text-zinc-200'
+                      : 'text-white/60 hover:text-white'
                     }`}
                 >
                   Recorded bills (4)
@@ -195,51 +195,51 @@ export function AuthPage() {
             </div>
 
             {ledgerTab === 'settled' ? (
-              <div className="divide-y divide-zinc-800/80">
-                <div className="px-5 py-3 flex items-center justify-between text-xs text-zinc-400 bg-zinc-900/40">
+              <div className="divide-y divide-white/10">
+                <div className="px-5 py-3 flex items-center justify-between text-xs text-white/60 bg-white/[0.02]">
                   <span>6 cross-obligations simplified via net cash-flow matching</span>
-                  <span className="font-mono text-emerald-400">-66% transfers</span>
+                  <span className="font-mono text-[#5CE0B3]">-66% transfers</span>
                 </div>
                 {DEMO_TRANSFERS.map((tx) => (
                   <div
                     key={tx.id}
-                    className="px-5 py-4 flex items-center justify-between gap-4 hover:bg-zinc-900/60 transition-colors"
+                    className="px-5 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
                         <span>{tx.from}</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-brand shrink-0" />
+                        <ArrowRight className="w-3.5 h-3.5 text-[#5CE0B3] shrink-0" />
                         <span>{tx.to}</span>
                       </div>
-                      <p className="text-xs text-zinc-400 mt-0.5">{tx.reason}</p>
+                      <p className="text-xs text-white/55 mt-0.5">{tx.reason}</p>
                     </div>
-                    <span className="money-figure text-sm font-semibold text-emerald-400 shrink-0">
+                    <span className="money-figure text-sm font-semibold text-[#5CE0B3] shrink-0">
                       {tx.amount}
                     </span>
                   </div>
                 ))}
-                <div className="px-5 py-3.5 flex items-center justify-between text-xs text-zinc-400">
+                <div className="px-5 py-3.5 flex items-center justify-between text-xs text-white/60">
                   <span className="inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <Check className="w-3.5 h-3.5 text-[#5CE0B3]" />
                     Net zero balance verified across all 4 participants
                   </span>
-                  <span className="money-figure text-zinc-300">2 transfers</span>
+                  <span className="money-figure text-white/80">2 transfers</span>
                 </div>
               </div>
             ) : (
-              <div className="divide-y divide-zinc-800/80">
+              <div className="divide-y divide-white/10">
                 {DEMO_RAW_ENTRIES.map((item) => (
                   <div
                     key={item.id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-zinc-900/60 transition-colors"
+                    className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-white truncate">{item.title}</p>
-                      <p className="text-xs text-zinc-400 mt-0.5">
+                      <p className="text-xs text-white/55 mt-0.5">
                         Paid by {item.payer} · {item.split}
                       </p>
                     </div>
-                    <span className="money-figure text-sm font-semibold text-zinc-200 shrink-0">
+                    <span className="money-figure text-sm font-semibold text-white/90 shrink-0">
                       {item.amount}
                     </span>
                   </div>
@@ -249,9 +249,9 @@ export function AuthPage() {
           </div>
         </div>
 
-        <div className="mt-10 pt-5 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
+        <div className="mt-10 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-white/55">
           <span>Equal · Exact · Percentage splits with exclusions</span>
-          <span className="font-mono text-zinc-500">REST API · MySQL Ledger</span>
+          <span className="font-mono text-white/45">REST API · MySQL Ledger</span>
         </div>
       </aside>
 
@@ -312,7 +312,7 @@ export function AuthPage() {
           {error && <ErrorBanner message={error} />}
 
           {mode === 'forgot' && resetSent ? (
-            <div className="rounded-xl border border-emerald-200 bg-positive-soft p-5 space-y-3">
+            <div className="rounded-xl border border-positive/25 bg-positive-soft p-5 space-y-3">
               <p className="text-sm font-semibold text-positive">Recovery instructions dispatched</p>
               <p className="text-sm text-charcoal-muted leading-relaxed">
                 If an account exists for <strong className="text-charcoal">{email}</strong>, a
