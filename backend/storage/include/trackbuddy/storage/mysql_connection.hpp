@@ -44,9 +44,11 @@ class MySqlConnection {
   MYSQL* handle() const noexcept { return conn_; }
 
  private:
+  friend class TransactionGuard;
   MYSQL* conn_ = nullptr;
   DatabaseConfig last_config_;
   bool has_config_ = false;
+  bool in_transaction_ = false;
 };
 
 /**
