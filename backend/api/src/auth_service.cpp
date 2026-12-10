@@ -193,26 +193,37 @@ bool AuthService::verify_jwt(
     const std::string& token,
     const std::string& secret,
     UserId& out_user_id) {
-  const std::size_t dot1 = token.find('.');
-  if (dot1 == std::string::npos) return false;
-  const std::size_t dot2 = token.find('.', dot1 + 1);
-  if (dot2 == std::string::npos) return false;
-
-  const std::string signing_input = token.substr(0, dot2);
-  const std::string sig_b64 = token.substr(dot2 + 1);
-  const std::string expected_sig_b64 = base64url_encode(hmac_sha256_raw(secret, signing_input));
-
-  if (sig_b64.size() != expected_sig_b64.size()) return false;
-  if (CRYPTO_memcmp(sig_b64.data(), expected_sig_b64.data(), sig_b64.size()) != 0) {
-    return false;
-  }
-
-  std::string payload_json;
-  if (!base64url_decode(token.substr(dot1 + 1, dot2 - dot1 - 1), payload_json)) {
-    return false;
-  }
-
   try {
+    const std::size_t dot1 = token.find('.');
+    if (dot1 == std::string::npos) return false;
+    const std::size_t dot2 = token.find('.', dot1 + 1);
+    if (dot2 == std::string::npos) return false;
+    if (token.find('.', dot2 + 1) != std::string::npos) return false;
+
+    std::string header_json;
+    if (!base64url_decode(token.substr(0, dot1), header_json)) {
+      return false;
+    }
+    const auto header = nlohmann::json::parse(header_json);
+    if (header.value("alg", std::string{}) != "HS256" ||
+        header.value("typ", std::string{}) != "JWT") {
+      return false;
+    }
+
+    const std::string signing_input = token.substr(0, dot2);
+    const std::string sig_b64 = token.substr(dot2 + 1);
+    const std::string expected_sig_b64 = base64url_encode(hmac_sha256_raw(secret, signing_input));
+
+    if (sig_b64.size() != expected_sig_b64.size()) return false;
+    if (CRYPTO_memcmp(sig_b64.data(), expected_sig_b64.data(), sig_b64.size()) != 0) {
+      return false;
+    }
+
+    std::string payload_json;
+    if (!base64url_decode(token.substr(dot1 + 1, dot2 - dot1 - 1), payload_json)) {
+      return false;
+    }
+
     const auto parsed = nlohmann::json::parse(payload_json);
     const std::int64_t exp = parsed.at("exp").get<std::int64_t>();
     if (std::time(nullptr) >= exp) return false;
@@ -221,6 +232,23 @@ bool AuthService::verify_jwt(
   } catch (...) {
     return false;
   }
+}
+
+std::string AuthService::generate_reset_token() {
+  unsigned char bytes[32];
+  if (RAND_bytes(bytes, sizeof(bytes)) != 1) {
+    throw std::runtime_error("Failed to generate random reset token.");
+  }
+  return to_hex(bytes, sizeof(bytes));
+}
+
+std::string AuthService::sha256_hex(const std::string& input) {
+  unsigned char digest[EVP_MAX_MD_SIZE];
+  unsigned int digest_len = 0;
+  if (EVP_Digest(input.data(), input.size(), digest, &digest_len, EVP_sha256(), nullptr) != 1) {
+    throw std::runtime_error("SHA-256 digest failed.");
+  }
+  return to_hex(digest, digest_len);
 }
 
 }  // namespace api
