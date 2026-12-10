@@ -15,7 +15,7 @@ export function ErrorBanner({ message, onRetry }) {
         <button
           type="button"
           onClick={onRetry}
-          className="shrink-0 rounded-lg border border-negative/25 bg-surface px-3 py-1 text-xs font-semibold text-negative hover:bg-negative-soft"
+          className="shrink-0 cursor-pointer rounded-lg border border-negative/25 bg-surface px-3 py-1 text-xs font-semibold text-negative hover:bg-negative-soft"
         >
           Retry
         </button>
