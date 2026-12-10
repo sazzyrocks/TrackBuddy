@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Users } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
@@ -37,6 +37,7 @@ export function AddExpensePage() {
   const [description, setDescription] = useState('');
   const [amountInput, setAmountInput] = useState('');
   const [paidById, setPaidById] = useState('');
+  const paidByRef = useRef('');
   const [category, setCategory] = useState('General');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [splitType, setSplitType] = useState('EQUAL');
@@ -111,15 +112,22 @@ export function AddExpensePage() {
         const grpMembers = res.members || [];
         setMembers(grpMembers);
         setIncludedIds(grpMembers.map((m) => m.id));
-        if (!paidById || !grpMembers.some((m) => String(m.id) === String(paidById))) {
+        if (!paidByRef.current && grpMembers.length > 0) {
           const defaultPayer = grpMembers.find((m) => m.id === user?.id) || grpMembers[0];
-          if (defaultPayer) setPaidById(String(defaultPayer.id));
+          if (defaultPayer) {
+            paidByRef.current = String(defaultPayer.id);
+            setPaidById(String(defaultPayer.id));
+          }
         }
-        const equalPct = grpMembers.length ? (100 / grpMembers.length).toFixed(2) : '0';
+        const n = grpMembers.length;
         const pctMap = {};
-        grpMembers.forEach((m) => {
-          pctMap[m.id] = equalPct;
-        });
+        if (n > 0) {
+          const baseBps = Math.floor(10000 / n);
+          const remBps = 10000 % n;
+          grpMembers.forEach((m, idx) => {
+            pctMap[m.id] = ((baseBps + (idx < remBps ? 1 : 0)) / 100).toFixed(2);
+          });
+        }
         setPercentInputs(pctMap);
       })
       .catch((err) => {
@@ -128,7 +136,7 @@ export function AddExpensePage() {
     return () => {
       active = false;
     };
-  }, [groupId, isEditing, user?.id, paidById]);
+  }, [groupId, isEditing, user?.id]);
 
   const totalCents = toCents(amountInput);
 
@@ -330,7 +338,10 @@ export function AddExpensePage() {
               id="exp-payer"
               name="paidById"
               value={paidById}
-              onChange={(e) => setPaidById(e.target.value)}
+              onChange={(e) => {
+                paidByRef.current = e.target.value;
+                setPaidById(e.target.value);
+              }}
               className="mt-1.5 w-full rounded-xl border border-border-subtle bg-canvas px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
             >
               {members.map((m) => (
