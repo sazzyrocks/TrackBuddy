@@ -172,7 +172,7 @@ export function ExpenseDetailsPage() {
           <button
             type="button"
             onClick={() => confirmDialogRef.current?.showModal()}
-            className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-negative-soft px-4 py-2 text-sm font-semibold text-negative hover:bg-red-100"
+            className="inline-flex items-center gap-2 rounded-xl border border-negative/25 bg-negative-soft px-4 py-2 text-sm font-semibold text-negative hover:bg-negative/15"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
             Delete Expense
