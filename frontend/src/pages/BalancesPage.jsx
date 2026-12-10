@@ -21,23 +21,36 @@ export function BalancesPage() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const loadBalances = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await trackbuddyApi.getBalances();
-      setData(res);
-    } catch (err) {
-      setError(err.message || 'Unable to load balances.');
-    } finally {
-      setLoading(false);
-    }
+  const refreshBalances = useCallback(async () => {
+    const res = await trackbuddyApi.getBalances();
+    setData(res);
   }, []);
 
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   useEffect(() => {
-    loadBalances();
-  }, [loadBalances]);
+    let active = true;
+    trackbuddyApi
+      .getBalances()
+      .then((res) => {
+        if (active) setData(res);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Unable to load balances.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   const handleQuickSettle = async (transfer, index) => {
     const key = `${transfer.groupId}-${index}`;
@@ -57,7 +70,7 @@ export function BalancesPage() {
           `${transfer.groupName} is completely settled and has been moved to Previous Trips.`,
         );
       }
-      await loadBalances();
+      await refreshBalances();
     } catch (err) {
       setError(err.message || 'Could not record settlement.');
     } finally {
@@ -80,6 +93,7 @@ export function BalancesPage() {
           <div className="inline-flex rounded-xl bg-surface-muted p-1">
             <button
               type="button"
+              aria-pressed={viewMode === 'simplified'}
               onClick={() => setViewMode('simplified')}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 viewMode === 'simplified'
@@ -91,6 +105,7 @@ export function BalancesPage() {
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'members'}
               onClick={() => setViewMode('members')}
               className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 viewMode === 'members'
@@ -104,7 +119,7 @@ export function BalancesPage() {
         }
       />
 
-      <ErrorBanner message={error} onRetry={loadBalances} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       {notice && (
         <div
@@ -152,7 +167,7 @@ export function BalancesPage() {
               <p className="text-xs text-charcoal-muted">
                 {summary.rawPairwiseCount > transfers.length
                   ? `Simplified ${summary.rawPairwiseCount} direct pairwise debts into ${transfers.length} transfer${transfers.length === 1 ? '' : 's'}.`
-                  : 'Calculated by the C++ DebtSimplifier to eliminate redundant back-and-forth payments.'}
+                  : 'Automatically simplified to eliminate redundant back-and-forth payments.'}
               </p>
             </div>
             <div className="flex items-center gap-2">
