@@ -172,7 +172,7 @@ export function SettlementsPage() {
       {notice && (
         <div
           role="status"
-          className="rounded-2xl border border-emerald-200 bg-positive-soft px-4 py-3 text-sm font-medium text-positive"
+          className="rounded-2xl border border-positive/25 bg-positive-soft px-4 py-3 text-sm font-medium text-positive"
         >
           {notice}
         </div>
@@ -215,7 +215,7 @@ export function SettlementsPage() {
                     <button
                       type="button"
                       onClick={() => handleSettleRecommendation(rec)}
-                      className="mt-3 w-full rounded-xl bg-charcoal px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+                      className="mt-3 w-full rounded-xl bg-charcoal px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal/90"
                     >
                       Mark as Settled
                     </button>
