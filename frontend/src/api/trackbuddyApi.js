@@ -62,6 +62,17 @@ export const trackbuddyApi = {
     });
   },
 
+  updatePassword(payload) {
+    return request('/users/me/password', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getNotifications() {
+    return request('/notifications');
+  },
+
   searchUsers(query = '') {
     return request(`/users?q=${encodeURIComponent(query)}`);
   },
@@ -71,8 +82,12 @@ export const trackbuddyApi = {
     return request('/dashboard');
   },
 
-  getAnalytics() {
-    return request('/analytics');
+  getAnalytics({ groupId = 'all', range = 'all' } = {}) {
+    const params = new URLSearchParams();
+    if (groupId && groupId !== 'all') params.set('groupId', groupId);
+    if (range && range !== 'all') params.set('range', range);
+    const qs = params.toString();
+    return request(`/analytics${qs ? `?${qs}` : ''}`);
   },
 
   // Groups & Members
@@ -89,6 +104,13 @@ export const trackbuddyApi = {
 
   getGroupDetails(groupId) {
     return request(`/groups/${groupId}`);
+  },
+
+  updateGroupBudget(groupId, budgetCents) {
+    return request(`/groups/${groupId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ budgetCents }),
+    });
   },
 
   deleteGroup(groupId) {
