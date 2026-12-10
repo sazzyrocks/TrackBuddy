@@ -23,6 +23,9 @@ class AuthService {
       const std::string& token,
       const std::string& secret,
       UserId& out_user_id);
+
+  static std::string generate_reset_token();
+  static std::string sha256_hex(const std::string& input);
 };
 
 }  // namespace api
