@@ -18,9 +18,10 @@ MySqlConnection::~MySqlConnection() { close(); }
 
 MySqlConnection::MySqlConnection(MySqlConnection &&other) noexcept
     : conn_(other.conn_), last_config_(other.last_config_),
-      has_config_(other.has_config_) {
+      has_config_(other.has_config_), in_transaction_(other.in_transaction_) {
   other.conn_ = nullptr;
   other.has_config_ = false;
+  other.in_transaction_ = false;
 }
 
 MySqlConnection &MySqlConnection::operator=(MySqlConnection &&other) noexcept {
@@ -29,8 +30,10 @@ MySqlConnection &MySqlConnection::operator=(MySqlConnection &&other) noexcept {
     conn_ = other.conn_;
     last_config_ = other.last_config_;
     has_config_ = other.has_config_;
+    in_transaction_ = other.in_transaction_;
     other.conn_ = nullptr;
     other.has_config_ = false;
+    other.in_transaction_ = false;
   }
   return *this;
 }
@@ -175,6 +178,9 @@ void MySqlConnection::connect_and_migrate(const DatabaseConfig &config,
 
 void MySqlConnection::ensure_connected() {
   if (!conn_) {
+    if (in_transaction_) {
+      throw std::runtime_error("MySQL connection lost during active transaction.");
+    }
     if (has_config_) {
       connect(last_config_);
       return;
@@ -182,6 +188,9 @@ void MySqlConnection::ensure_connected() {
     throw std::runtime_error("MySQL connection is not initialized.");
   }
   if (mysql_ping(conn_) != 0) {
+    if (in_transaction_) {
+      throw std::runtime_error("MySQL connection lost during active transaction.");
+    }
     if (has_config_) {
       connect(last_config_);
     } else {
@@ -196,6 +205,7 @@ void MySqlConnection::close() noexcept {
     mysql_close(conn_);
     conn_ = nullptr;
   }
+  in_transaction_ = false;
 }
 
 bool MySqlConnection::is_connected() const noexcept { return conn_ != nullptr; }
@@ -204,8 +214,16 @@ void MySqlConnection::execute(const std::string &sql) {
   if (!conn_) {
     throw std::runtime_error("Cannot execute SQL on closed MySQL connection.");
   }
-  if (has_config_ && mysql_ping(conn_) != 0) {
-    connect(last_config_);
+  if (mysql_ping(conn_) != 0) {
+    if (in_transaction_) {
+      throw std::runtime_error("MySQL connection lost during active transaction.");
+    }
+    if (has_config_) {
+      connect(last_config_);
+    } else {
+      throw std::runtime_error(std::string("MySQL connection lost: ") +
+                               mysql_error(conn_));
+    }
   }
   if (mysql_query(conn_, sql.c_str()) != 0) {
     throw std::runtime_error(std::string("MySQL query error: ") +
@@ -226,6 +244,7 @@ std::uint64_t MySqlConnection::last_insert_id() const {
 // -----------------------------------------------------------------------------
 TransactionGuard::TransactionGuard(MySqlConnection &conn) : conn_(conn) {
   conn_.execute("START TRANSACTION");
+  conn_.in_transaction_ = true;
   active_ = true;
 }
 
@@ -239,6 +258,7 @@ void TransactionGuard::commit() {
   if (!active_)
     return;
   conn_.execute("COMMIT");
+  conn_.in_transaction_ = false;
   active_ = false;
 }
 
@@ -246,9 +266,12 @@ void TransactionGuard::rollback() noexcept {
   if (!active_)
     return;
   try {
-    conn_.execute("ROLLBACK");
+    if (conn_.handle() && mysql_ping(conn_.handle()) == 0) {
+      conn_.execute("ROLLBACK");
+    }
   } catch (...) {
   }
+  conn_.in_transaction_ = false;
   active_ = false;
 }
 
