@@ -31,6 +31,7 @@ struct Group {
   std::string name;
   GroupCategory category = GroupCategory::Friends;
   UserId created_by = 0;
+  Cents budget_cents = 0;  // 0 = unset
   std::vector<UserId> member_ids;
 };
 
