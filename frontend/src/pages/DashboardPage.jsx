@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   CheckCircle2,
   Plus,
   ReceiptText,
@@ -34,6 +35,9 @@ export function DashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [currentMonthLabel] = useState(() =>
+    new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
+  );
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
@@ -68,41 +72,66 @@ export function DashboardPage() {
 
   if (loading) return <LoadingSkeleton rows={4} />;
 
+  const headerActions = (
+    <>
+      <Link
+        to="/groups/new"
+        className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal transition-colors hover:bg-surface-muted"
+      >
+        <Users className="h-4 w-4" aria-hidden="true" />
+        New Group
+      </Link>
+      <Link
+        to="/expenses/new"
+        className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-hover"
+      >
+        <Plus className="h-4 w-4" aria-hidden="true" />
+        Add Expense
+      </Link>
+    </>
+  );
+
+  if (error && !data) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={`Welcome back, ${user?.name?.split(' ')[0] || 'Friend'}`}
+          subtitle="Here is your live group balance and monthly spending overview."
+          actions={headerActions}
+        />
+        <ErrorBanner message={error} onRetry={loadDashboard} />
+      </div>
+    );
+  }
+
   const currency = user?.defaultCurrency || 'USD';
   const summary = data?.summary || {
     totalExpensesCents: 0,
     youOweCents: 0,
     owedToYouCents: 0,
     netBalanceCents: 0,
+    monthlyBudgetCents: user?.monthlyBudgetCents || 0,
+    currentMonthShareCents: 0,
   };
   const groups = data?.groups || [];
   const recentExpenses = data?.recentExpenses || [];
   const monthlySpending = data?.monthlySpending || [];
   const simplifiedBalances = data?.simplifiedBalances || [];
 
+  const monthlyBudgetCents = summary.monthlyBudgetCents ?? user?.monthlyBudgetCents ?? 0;
+  const currentMonthShareCents = summary.currentMonthShareCents ?? 0;
+  const budgetUsedPct =
+    monthlyBudgetCents > 0 ? Math.round((currentMonthShareCents / monthlyBudgetCents) * 100) : 0;
+  const budgetBarPct = Math.min(100, Math.max(0, budgetUsedPct));
+  const remainingBudgetCents = monthlyBudgetCents - currentMonthShareCents;
+  const overBudget = monthlyBudgetCents > 0 && currentMonthShareCents > monthlyBudgetCents;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={`Welcome back, ${user?.name?.split(' ')[0] || 'Friend'}`}
         subtitle="Here is your live group balance and monthly spending overview."
-        actions={
-          <>
-            <Link
-              to="/groups/new"
-              className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal transition-colors hover:bg-surface-muted"
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              New Group
-            </Link>
-            <Link
-              to="/expenses/new"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-hover"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add Expense
-            </Link>
-          </>
-        }
+        actions={headerActions}
       />
 
       <ErrorBanner message={error} onRetry={loadDashboard} />
@@ -138,6 +167,82 @@ export function DashboardPage() {
         />
       </section>
 
+      {/* Personal Monthly Budget Pacing */}
+      <section
+        aria-label="Monthly budget pacing"
+        className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-base font-bold text-charcoal">
+              Monthly Budget Pacing · {currentMonthLabel}
+            </h2>
+            <p className="text-xs text-charcoal-muted">
+              Tracks your personal share of expenses recorded this month across all groups
+            </p>
+          </div>
+          <Link
+            to="/profile"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
+          >
+            {monthlyBudgetCents > 0 ? 'Edit budget' : 'Set monthly budget'}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {monthlyBudgetCents > 0 ? (
+          <div className="mt-4 space-y-2.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <p className="text-sm text-charcoal">
+                <span className="money-figure font-bold">
+                  {formatCents(currentMonthShareCents, currency)}
+                </span>{' '}
+                <span className="text-charcoal-muted">
+                  spent of{' '}
+                  <span className="money-figure font-semibold text-charcoal">
+                    {formatCents(monthlyBudgetCents, currency)}
+                  </span>
+                </span>
+              </p>
+              <span
+                className={`money-figure text-xs font-semibold ${
+                  overBudget ? 'text-negative' : 'text-positive'
+                }`}
+              >
+                {overBudget
+                  ? `Over by ${formatCents(Math.abs(remainingBudgetCents), currency)} (${budgetUsedPct}%)`
+                  : `${formatCents(remainingBudgetCents, currency)} remaining (${budgetUsedPct}% used)`}
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Monthly budget usage"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={budgetBarPct}
+              className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted"
+            >
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ${
+                  overBudget ? 'bg-negative' : 'bg-brand'
+                }`}
+                style={{ width: `${budgetBarPct}%` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle bg-canvas px-4 py-3 text-xs text-charcoal-muted">
+            <span>
+              Your personal share this month is{' '}
+              <strong className="money-figure text-charcoal">
+                {formatCents(currentMonthShareCents, currency)}
+              </strong>
+              . Add a monthly target in Profile &amp; Settings to track pacing.
+            </span>
+          </div>
+        )}
+      </section>
+
       {/* Main grid: Monthly Chart + Outstanding Balances */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-7">
@@ -157,27 +262,38 @@ export function DashboardPage() {
             </Link>
           </div>
 
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={monthlySpending} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
-                <XAxis dataKey="month" tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <Tooltip
-                  cursor={{ fill: '#E7E3D8' }}
-                  contentStyle={{
-                    backgroundColor: '#FCFBF8',
-                    color: '#13211C',
-                    borderRadius: '12px',
-                    border: '1px solid #D8D2C5',
-                    fontSize: '12px',
-                  }}
-                />
-                <Bar dataKey="total" name={`Group Total (${currency})`} fill="#9DCAB8" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="yourShare" name={`Your Share (${currency})`} fill="#0E6E52" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {monthlySpending.length === 0 ? (
+            <EmptyState
+              icon={BarChart3}
+              title="No monthly spending yet"
+              description="Record an expense to chart group spending and your monthly share."
+              actionLabel="Add Expense"
+              actionTo="/expenses/new"
+            />
+          ) : (
+            <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlySpending} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
+                  <XAxis dataKey="month" tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip
+                    cursor={{ fill: '#E7E3D8' }}
+                    formatter={(value) => formatCents(Math.round(Number(value) * 100), currency)}
+                    contentStyle={{
+                      backgroundColor: '#FCFBF8',
+                      color: '#13211C',
+                      borderRadius: '12px',
+                      border: '1px solid #D8D2C5',
+                      fontSize: '12px',
+                    }}
+                  />
+                  <Bar dataKey="total" name={`Group Total (${currency})`} fill="#9DCAB8" radius={[6, 6, 0, 0]} />
+                  <Bar dataKey="yourShare" name={`Your Share (${currency})`} fill="#0E6E52" radius={[6, 6, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
         </section>
 
         <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs lg:col-span-5">
@@ -223,7 +339,7 @@ export function DashboardPage() {
                         className={`money-figure shrink-0 text-sm font-bold ${youReceive ? 'text-positive' : 'text-negative'
                           }`}
                       >
-                        {formatCents(item.amountCents)}
+                        {formatCents(item.amountCents, currency)}
                       </span>
                     </div>
                     <div className="mt-2 flex items-center justify-between">
@@ -278,8 +394,8 @@ export function DashboardPage() {
                   group.yourNetCents === 0
                     ? 'Settled'
                     : group.yourNetCents > 0
-                      ? `Owed ${formatCents(group.yourNetCents)}`
-                      : `You owe ${formatCents(Math.abs(group.yourNetCents))}`;
+                      ? `Owed ${formatCents(group.yourNetCents, currency)}`
+                      : `You owe ${formatCents(Math.abs(group.yourNetCents), currency)}`;
 
                 return (
                   <li key={group.id}>
@@ -295,7 +411,7 @@ export function DashboardPage() {
                           <Badge variant="brand">{group.category}</Badge>
                         </div>
                         <p className="mt-1 text-xs text-charcoal-muted">
-                          {group.memberIds.length} members · Total {formatCents(group.totalSpendCents)}
+                          {group.memberIds.length} members · Total {formatCents(group.totalSpendCents, currency)}
                         </p>
                       </div>
                       <Badge variant={netVariant} className="money-figure shrink-0">
@@ -319,10 +435,10 @@ export function DashboardPage() {
             </div>
             {groups.length > 0 && (
               <Link
-                to={`/groups/${groups[0].id}/expenses`}
+                to={groups.length === 1 ? `/groups/${groups[0].id}/expenses` : '/groups'}
                 className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
               >
-                Expense history
+                {groups.length === 1 ? 'Expense history' : 'Browse groups'}
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
             )}
@@ -358,15 +474,15 @@ export function DashboardPage() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="money-figure text-sm font-bold text-charcoal">
-                        {formatCents(exp.amountCents)}
+                        {formatCents(exp.amountCents, currency)}
                       </p>
                       <p
                         className={`money-figure text-xs font-semibold ${exp.yourDeltaCents >= 0 ? 'text-positive' : 'text-negative'
                           }`}
                       >
                         {exp.yourDeltaCents >= 0
-                          ? `You lent ${formatCents(exp.yourDeltaCents)}`
-                          : `You owe ${formatCents(Math.abs(exp.yourDeltaCents))}`}
+                          ? `You lent ${formatCents(exp.yourDeltaCents, currency)}`
+                          : `You owe ${formatCents(Math.abs(exp.yourDeltaCents), currency)}`}
                       </p>
                     </div>
                   </Link>
