@@ -18,6 +18,8 @@ enum class SplitType { Equal, Exact, Percent };
 
 enum class SettlementStatus { Pending, Settled };
 
+enum class GroupStatus { Active, Settled };
+
 struct User {
   UserId id = 0;
   std::string name;
@@ -32,6 +34,9 @@ struct Group {
   GroupCategory category = GroupCategory::Friends;
   UserId created_by = 0;
   Cents budget_cents = 0;  // 0 = unset
+  GroupStatus status = GroupStatus::Active;
+  SplitType default_split_type = SplitType::Equal;
+  std::string settled_at;
   std::vector<UserId> member_ids;
 };
 
