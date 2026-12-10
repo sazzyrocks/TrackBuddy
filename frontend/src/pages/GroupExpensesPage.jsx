@@ -22,6 +22,13 @@ export function GroupExpensesPage() {
   const [payerFilter, setPayerFilter] = useState('All');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -41,7 +48,7 @@ export function GroupExpensesPage() {
     return () => {
       active = false;
     };
-  }, [groupId]);
+  }, [groupId, reloadKey]);
 
   const categories = useMemo(
     () => ['All', ...new Set(expenses.map((e) => e.category).filter(Boolean))],
@@ -127,7 +134,7 @@ export function GroupExpensesPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <search className="grid grid-cols-1 gap-3 rounded-2xl border border-border-subtle bg-surface p-4 sm:grid-cols-3">
         <div className="relative">
@@ -173,13 +180,27 @@ export function GroupExpensesPage() {
       </search>
 
       {filtered.length === 0 ? (
-        <EmptyState
-          icon={ReceiptText}
-          title="No expenses found"
-          description="Try clearing your filters or record a new expense for this group."
-          actionLabel="Add Expense"
-          actionTo={`/expenses/new?groupId=${groupId}`}
-        />
+        expenses.length > 0 ? (
+          <EmptyState
+            icon={ReceiptText}
+            title="No matching expenses"
+            description="No expenses match your search query or filters."
+            actionLabel="Clear Filters"
+            onAction={() => {
+              setQuery('');
+              setCategoryFilter('All');
+              setPayerFilter('All');
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={ReceiptText}
+            title="No expenses found"
+            description="Record your first shared expense for this group."
+            actionLabel="Add Expense"
+            actionTo={`/expenses/new?groupId=${groupId}`}
+          />
+        )
       ) : (
         <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-xs">
           <ul className="divide-y divide-border-subtle">
