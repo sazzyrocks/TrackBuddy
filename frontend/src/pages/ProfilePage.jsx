@@ -84,7 +84,7 @@ export function ProfilePage() {
       {savedMsg && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-positive-soft px-4 py-3 text-sm font-medium text-positive"
+          className="flex items-center gap-2 rounded-2xl border border-positive/25 bg-positive-soft px-4 py-3 text-sm font-medium text-positive"
         >
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           <span>{savedMsg}</span>
@@ -157,7 +157,7 @@ export function ProfilePage() {
           <button
             type="button"
             onClick={handleSignOut}
-            className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-negative-soft px-4 py-2 text-sm font-semibold text-negative hover:bg-red-100"
+            className="inline-flex items-center gap-2 rounded-xl border border-negative/25 bg-negative-soft px-4 py-2 text-sm font-semibold text-negative hover:bg-negative/15"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             Sign out
@@ -186,7 +186,7 @@ export function ProfilePage() {
         {pwMessage && (
           <div
             role="status"
-            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-positive-soft px-3.5 py-2.5 text-xs font-medium text-positive"
+            className="flex items-center gap-2 rounded-xl border border-positive/25 bg-positive-soft px-3.5 py-2.5 text-xs font-medium text-positive"
           >
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             <span>{pwMessage}</span>
@@ -229,7 +229,7 @@ export function ProfilePage() {
           <button
             type="submit"
             disabled={pwSaving}
-            className="inline-flex items-center gap-2 rounded-xl bg-charcoal px-5 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-xl bg-charcoal px-5 py-2 text-sm font-semibold text-white hover:bg-charcoal/90 disabled:opacity-60"
           >
             {pwSaving ? 'Updating...' : 'Update Password'}
           </button>
