@@ -109,7 +109,7 @@ export function BalancesPage() {
       {notice && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-positive-soft px-4 py-3 text-sm text-positive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-positive/25 bg-positive-soft px-4 py-3 text-sm text-positive"
         >
           <span className="font-medium">{notice}</span>
           <Link to="/previous-trips" className="text-xs font-semibold underline">
