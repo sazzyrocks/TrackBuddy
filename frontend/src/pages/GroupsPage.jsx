@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Users } from 'lucide-react';
+import { History, Plus, Search, Users } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
 import { useAuth } from '../context/AuthContext';
 import { formatCents } from '../utils/money';
@@ -51,16 +51,25 @@ export function GroupsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Groups Overview"
-        subtitle="Manage trips, shared apartments, events, and recurring friend circles."
+        title="Active Groups Queue"
+        subtitle="Open groups awaiting expense tracking or settlement. Settled groups archive to Previous Trips automatically."
         actions={
-          <Link
-            to="/groups/new"
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-hover"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Create Group
-          </Link>
+          <>
+            <Link
+              to="/previous-trips"
+              className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted"
+            >
+              <History className="h-4 w-4" aria-hidden="true" />
+              Previous Trips
+            </Link>
+            <Link
+              to="/groups/new"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-brand-hover"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create Group
+            </Link>
+          </>
         }
       />
 
