@@ -143,16 +143,14 @@ std::vector<SplitShare> fetch_expense_splits(MySqlConnection &conn,
 // -----------------------------------------------------------------------------
 // MySqlUserRepository
 // -----------------------------------------------------------------------------
-UserId MySqlUserRepository::create_user(
-    const std::string& name,
-    const std::string& email,
-    const std::string& password_hash,
-    const std::string& default_currency,
-    Cents monthly_budget_cents) {
-  MySqlStatement stmt(
-      conn_,
-      "INSERT INTO users (name, email, password_hash, default_currency, monthly_budget_cents) "
-      "VALUES (?, ?, ?, ?, ?)");
+UserId MySqlUserRepository::create_user(const std::string &name,
+                                        const std::string &email,
+                                        const std::string &password_hash,
+                                        const std::string &default_currency,
+                                        Cents monthly_budget_cents) {
+  MySqlStatement stmt(conn_, "INSERT INTO users (name, email, password_hash, "
+                             "default_currency, monthly_budget_cents) "
+                             "VALUES (?, ?, ?, ?, ?)");
   stmt.bind_string(name);
   stmt.bind_string(email);
   stmt.bind_string(password_hash);
@@ -166,11 +164,12 @@ UserId MySqlUserRepository::create_user(
   return stmt.insert_id();
 }
 
-bool MySqlUserRepository::find_by_email(const std::string& email, UserRecord& out) {
-  const std::string sql =
-      "SELECT id, name, email, default_currency, monthly_budget_cents, password_hash "
-      "FROM users WHERE email = '" +
-      escape_sql(conn_, email) + "' LIMIT 1";
+bool MySqlUserRepository::find_by_email(const std::string &email,
+                                        UserRecord &out) {
+  const std::string sql = "SELECT id, name, email, default_currency, "
+                          "monthly_budget_cents, password_hash "
+                          "FROM users WHERE email = '" +
+                          escape_sql(conn_, email) + "' LIMIT 1";
   ResultPtr res = query_result(conn_, sql);
   MYSQL_ROW row = res ? mysql_fetch_row(res.get()) : nullptr;
   if (!row)
@@ -203,14 +202,11 @@ bool MySqlUserRepository::find_by_id(UserId id, User &out) {
   return true;
 }
 
-void MySqlUserRepository::update_profile(
-    UserId id,
-    const std::string& name,
-    const std::string& currency,
-    Cents monthly_budget_cents) {
-  MySqlStatement stmt(
-      conn_,
-      "UPDATE users SET name = ?, default_currency = ?, monthly_budget_cents = ? WHERE id = ?");
+void MySqlUserRepository::update_profile(UserId id, const std::string &name,
+                                         const std::string &currency,
+                                         Cents monthly_budget_cents) {
+  MySqlStatement stmt(conn_, "UPDATE users SET name = ?, default_currency = ?, "
+                             "monthly_budget_cents = ? WHERE id = ?");
   stmt.bind_string(name);
   stmt.bind_string(currency);
   if (monthly_budget_cents > 0) {
@@ -240,9 +236,9 @@ MySqlUserRepository::list_by_ids(const std::vector<UserId> &ids) {
   if (in_clause.empty())
     return users;
 
-  const std::string sql =
-      "SELECT id, name, email, default_currency, monthly_budget_cents FROM users WHERE id IN (" +
-      in_clause + ")";
+  const std::string sql = "SELECT id, name, email, default_currency, "
+                          "monthly_budget_cents FROM users WHERE id IN (" +
+                          in_clause + ")";
   ResultPtr res = query_result(conn_, sql);
   MYSQL_ROW row;
   while (res && (row = mysql_fetch_row(res.get())) != nullptr) {
@@ -261,10 +257,13 @@ std::vector<User> MySqlUserRepository::search_users(const std::string &query) {
   const std::string escaped = escape_sql(conn_, query);
   const std::string sql =
       escaped.empty()
-          ? "SELECT id, name, email, default_currency, monthly_budget_cents FROM users ORDER BY name ASC LIMIT 25"
-          : "SELECT id, name, email, default_currency, monthly_budget_cents FROM users "
+          ? "SELECT id, name, email, default_currency, monthly_budget_cents "
+            "FROM users ORDER BY name ASC LIMIT 25"
+          : "SELECT id, name, email, default_currency, monthly_budget_cents "
+            "FROM users "
             "WHERE name LIKE '%" +
-                escaped + "%' OR email LIKE '%" + escaped + "%' ORDER BY name ASC LIMIT 25";
+                escaped + "%' OR email LIKE '%" + escaped +
+                "%' ORDER BY name ASC LIMIT 25";
   ResultPtr res = query_result(conn_, sql);
   std::vector<User> users;
   MYSQL_ROW row;
@@ -290,20 +289,35 @@ void MySqlUserRepository::create_password_reset(UserId id,
   stmt.execute();
 }
 
+void MySqlUserRepository::update_password(UserId id, const std::string &password_hash) {
+  MySqlStatement stmt(conn_, "UPDATE users SET password_hash = ? WHERE id = ?");
+  stmt.bind_string(password_hash);
+  stmt.bind_uint64(id);
+  stmt.execute();
+}
+
 // -----------------------------------------------------------------------------
 // MySqlGroupRepository
 // -----------------------------------------------------------------------------
 GroupId
 MySqlGroupRepository::create_group(const std::string &name,
                                    GroupCategory category, UserId creator_id,
-                                   const std::vector<UserId> &member_ids) {
+                                   const std::vector<UserId> &member_ids,
+                                   Cents budget_cents) {
   TransactionGuard tx(conn_);
 
-  MySqlStatement group_stmt(conn_, "INSERT INTO expense_groups (name, "
-                                   "category, created_by) VALUES (?, ?, ?)");
+  MySqlStatement group_stmt(
+      conn_,
+      "INSERT INTO expense_groups (name, category, created_by, budget_cents) "
+      "VALUES (?, ?, ?, ?)");
   group_stmt.bind_string(name);
   group_stmt.bind_string(category_to_string(category));
   group_stmt.bind_uint64(creator_id);
+  if (budget_cents > 0) {
+    group_stmt.bind_int64(budget_cents);
+  } else {
+    group_stmt.bind_null();
+  }
   group_stmt.execute();
   const GroupId group_id = group_stmt.insert_id();
 
@@ -332,12 +346,12 @@ MySqlGroupRepository::create_group(const std::string &name,
 }
 
 std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
-  const std::string sql = "SELECT g.id, g.name, g.category, g.created_by "
-                          "FROM expense_groups g "
-                          "INNER JOIN group_members gm ON gm.group_id = g.id "
-                          "WHERE gm.user_id = " +
-                          std::to_string(user_id) +
-                          " ORDER BY g.updated_at DESC";
+  const std::string sql =
+      "SELECT g.id, g.name, g.category, g.created_by, g.budget_cents "
+      "FROM expense_groups g "
+      "INNER JOIN group_members gm ON gm.group_id = g.id "
+      "WHERE gm.user_id = " +
+      std::to_string(user_id) + " ORDER BY g.updated_at DESC";
 
   ResultPtr res = query_result(conn_, sql);
   std::vector<Group> groups;
@@ -348,6 +362,7 @@ std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
     g.name = row[1] ? row[1] : "";
     g.category = string_to_category(row[2]);
     g.created_by = parse_u64(row[3]);
+    g.budget_cents = row[4] ? parse_i64(row[4]) : 0;
     groups.push_back(g);
   }
 
@@ -359,7 +374,7 @@ std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
 
 bool MySqlGroupRepository::find_by_id(GroupId group_id, Group &out) {
   const std::string sql =
-      "SELECT id, name, category, created_by FROM expense_groups WHERE id = " +
+      "SELECT id, name, category, created_by, budget_cents FROM expense_groups WHERE id = " +
       std::to_string(group_id) + " LIMIT 1";
   ResultPtr res = query_result(conn_, sql);
   MYSQL_ROW row = res ? mysql_fetch_row(res.get()) : nullptr;
@@ -370,8 +385,20 @@ bool MySqlGroupRepository::find_by_id(GroupId group_id, Group &out) {
   out.name = row[1] ? row[1] : "";
   out.category = string_to_category(row[2]);
   out.created_by = parse_u64(row[3]);
+  out.budget_cents = row[4] ? parse_i64(row[4]) : 0;
   out.member_ids = fetch_group_members(conn_, out.id);
   return true;
+}
+
+void MySqlGroupRepository::update_budget(GroupId group_id, Cents budget_cents) {
+  MySqlStatement stmt(conn_, "UPDATE expense_groups SET budget_cents = ? WHERE id = ?");
+  if (budget_cents > 0) {
+    stmt.bind_int64(budget_cents);
+  } else {
+    stmt.bind_null();
+  }
+  stmt.bind_uint64(group_id);
+  stmt.execute();
 }
 
 void MySqlGroupRepository::delete_group(GroupId group_id) {
@@ -567,16 +594,18 @@ MySqlSettlementRepository::record_settlement(const Settlement &settlement) {
   return stmt.insert_id();
 }
 
-bool MySqlSettlementRepository::find_by_id(std::uint64_t settlement_id, Settlement& out) {
-  const std::string sql =
-      "SELECT id, group_id, from_user_id, to_user_id, amount_cents, status, note, "
-      "DATE_FORMAT(created_at, '%Y-%m-%d') "
-      "FROM settlements WHERE id = " +
-      std::to_string(settlement_id) + " LIMIT 1";
+bool MySqlSettlementRepository::find_by_id(std::uint64_t settlement_id,
+                                           Settlement &out) {
+  const std::string sql = "SELECT id, group_id, from_user_id, to_user_id, "
+                          "amount_cents, status, note, "
+                          "DATE_FORMAT(created_at, '%Y-%m-%d') "
+                          "FROM settlements WHERE id = " +
+                          std::to_string(settlement_id) + " LIMIT 1";
 
   ResultPtr res = query_result(conn_, sql);
   MYSQL_ROW row = res ? mysql_fetch_row(res.get()) : nullptr;
-  if (!row) return false;
+  if (!row)
+    return false;
 
   out.id = parse_u64(row[0]);
   out.group_id = parse_u64(row[1]);
