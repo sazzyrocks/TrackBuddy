@@ -11,23 +11,19 @@ class MySqlUserRepository : public IUserRepository {
 public:
   explicit MySqlUserRepository(MySqlConnection &conn) : conn_(conn) {}
 
-  UserId create_user(
-      const std::string& name,
-      const std::string& email,
-      const std::string& password_hash,
-      const std::string& default_currency = "USD",
-      Cents monthly_budget_cents = 0) override;
-  bool find_by_email(const std::string& email, UserRecord& out) override;
-  bool find_by_id(UserId id, User& out) override;
-  std::vector<User> list_by_ids(const std::vector<UserId>& ids) override;
-  std::vector<User> search_users(const std::string& query) override;
-  void update_profile(
-      UserId id,
-      const std::string& name,
-      const std::string& currency,
-      Cents monthly_budget_cents) override;
-  void update_password(UserId id, const std::string& password_hash) override;
-  void create_password_reset(UserId id, const std::string& token_hash) override;
+  UserId create_user(const std::string &name, const std::string &email,
+                     const std::string &password_hash,
+                     const std::string &default_currency = "USD",
+                     Cents monthly_budget_cents = 0) override;
+  bool find_by_email(const std::string &email, UserRecord &out) override;
+  bool find_by_id(UserId id, User &out) override;
+  std::vector<User> list_by_ids(const std::vector<UserId> &ids) override;
+  std::vector<User> search_users(const std::string &query) override;
+  void update_profile(UserId id, const std::string &name,
+                      const std::string &currency,
+                      Cents monthly_budget_cents) override;
+  void update_password(UserId id, const std::string &password_hash) override;
+  void create_password_reset(UserId id, const std::string &token_hash) override;
 
 private:
   MySqlConnection &conn_;
@@ -38,12 +34,13 @@ public:
   explicit MySqlGroupRepository(MySqlConnection &conn) : conn_(conn) {}
 
   GroupId create_group(const std::string &name, GroupCategory category,
-                       UserId creator_id,
-                       const std::vector<UserId> &member_ids,
-                       Cents budget_cents = 0) override;
+                       UserId creator_id, const std::vector<UserId> &member_ids,
+                       Cents budget_cents = 0,
+                       SplitType default_split_type = SplitType::Equal) override;
   std::vector<Group> list_for_user(UserId user_id) override;
   bool find_by_id(GroupId group_id, Group &out) override;
   void update_budget(GroupId group_id, Cents budget_cents) override;
+  void update_status(GroupId group_id, GroupStatus status) override;
   void delete_group(GroupId group_id) override;
   void add_member(GroupId group_id, UserId user_id,
                   const std::string &role = "member") override;
