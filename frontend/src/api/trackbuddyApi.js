@@ -19,9 +19,10 @@ async function request(path, options = {}) {
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && token) {
+    if (response.status === 401 && token && !path.startsWith('/auth/')) {
       localStorage.removeItem('tb_jwt_token');
       localStorage.removeItem('tb_user');
+      window.dispatchEvent(new CustomEvent('tb:unauthorized'));
     }
     throw new Error(payload.error || `Request failed (${response.status})`);
   }
@@ -51,8 +52,11 @@ export const trackbuddyApi = {
     });
   },
 
-  getProfile() {
-    return request('/users/me');
+  resetPassword(payload) {
+    return request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   updateProfile(payload) {
@@ -71,10 +75,6 @@ export const trackbuddyApi = {
 
   getNotifications() {
     return request('/notifications');
-  },
-
-  searchUsers(query = '') {
-    return request(`/users?q=${encodeURIComponent(query)}`);
   },
 
   // Dashboard & Analytics
@@ -139,14 +139,7 @@ export const trackbuddyApi = {
     });
   },
 
-  // Expenses & Split Preview
-  previewSplit(payload) {
-    return request('/splits/preview', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  },
-
+  // Expenses
   getGroupExpenses(groupId) {
     return request(`/groups/${groupId}/expenses`);
   },
@@ -178,10 +171,6 @@ export const trackbuddyApi = {
   // Balances & Settlements
   getBalances() {
     return request('/balances');
-  },
-
-  getGroupBalances(groupId) {
-    return request(`/groups/${groupId}/balances`);
   },
 
   getSettlements() {
