@@ -1,5 +1,6 @@
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <stdexcept>
 #include <vector>
@@ -157,6 +158,39 @@ void test_analytics_engine() {
   assert(report.by_group.size() == 2);
 }
 
+void test_exact_split_overflow_guard() {
+  bool threw = false;
+  try {
+    std::vector<SplitParticipantInput> participants = {
+        {1, std::numeric_limits<Cents>::max(), 0},
+        {2, 1, 0},
+    };
+    SplitCalculator::compute(1000, SplitType::Exact, participants);
+  } catch (const std::invalid_argument&) {
+    threw = true;
+  }
+  assert(threw);
+}
+
+void test_percent_split_large_amount_no_overflow() {
+  const Cents large_even = std::numeric_limits<Cents>::max() - 1;
+  const auto half_shares = SplitCalculator::compute(
+      large_even, SplitType::Percent, {{1, 0, 5000}, {2, 0, 5000}});
+  assert(half_shares.size() == 2);
+  assert(half_shares[0].share_cents == large_even / 2);
+  assert(half_shares[1].share_cents == large_even / 2);
+
+  const Cents max_cents = std::numeric_limits<Cents>::max();
+  const auto max_shares = SplitCalculator::compute(
+      max_cents, SplitType::Percent, {{1, 0, 3334}, {2, 0, 3333}, {3, 0, 3333}});
+  assert(max_shares.size() == 3);
+  assert(max_shares[0].share_cents > 0);
+  assert(max_shares[1].share_cents > 0);
+  assert(max_shares[2].share_cents > 0);
+  assert(max_shares[0].share_cents + max_shares[1].share_cents ==
+         max_cents - max_shares[2].share_cents);
+}
+
 }  // namespace
 
 int main() {
@@ -166,7 +200,9 @@ int main() {
   test_excluded_member_and_balance_engine();
   test_cyclic_debt_collapses_to_zero();
   test_analytics_engine();
+  test_exact_split_overflow_guard();
+  test_percent_split_large_amount_no_overflow();
 
-  std::cout << "All 6 TrackBuddy C++ core test suites passed!" << std::endl;
+  std::cout << "All 8 TrackBuddy C++ core test suites passed!" << std::endl;
   return 0;
 }
