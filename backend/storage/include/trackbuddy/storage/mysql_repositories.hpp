@@ -24,6 +24,8 @@ public:
                       Cents monthly_budget_cents) override;
   void update_password(UserId id, const std::string &password_hash) override;
   void create_password_reset(UserId id, const std::string &token_hash) override;
+  bool reset_password_with_token(UserId id, const std::string &token_hash,
+                                 const std::string &password_hash) override;
 
 private:
   MySqlConnection &conn_;
