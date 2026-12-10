@@ -18,6 +18,7 @@ export function BalancesPage() {
   const [data, setData] = useState(null);
   const [viewMode, setViewMode] = useState('simplified'); // 'simplified' | 'members'
   const [settlingKey, setSettlingKey] = useState('');
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -42,14 +43,20 @@ export function BalancesPage() {
     const key = `${transfer.groupId}-${index}`;
     setSettlingKey(key);
     setError('');
+    setNotice('');
     try {
-      await trackbuddyApi.recordSettlement(transfer.groupId, {
+      const res = await trackbuddyApi.recordSettlement(transfer.groupId, {
         fromUserId: transfer.fromUserId,
         toUserId: transfer.toUserId,
         amountCents: transfer.amountCents,
         status: 'SETTLED',
         note: 'Settled via simplified balance plan',
       });
+      if (res?.groupArchived) {
+        setNotice(
+          `${transfer.groupName} is completely settled and has been moved to Previous Trips.`,
+        );
+      }
       await loadBalances();
     } catch (err) {
       setError(err.message || 'Could not record settlement.');
@@ -98,6 +105,18 @@ export function BalancesPage() {
       />
 
       <ErrorBanner message={error} onRetry={loadBalances} />
+
+      {notice && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-positive-soft px-4 py-3 text-sm text-positive"
+        >
+          <span className="font-medium">{notice}</span>
+          <Link to="/previous-trips" className="text-xs font-semibold underline">
+            View Previous Trips →
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
