@@ -17,20 +17,26 @@ MySqlConnection::MySqlConnection(const DatabaseConfig &config) {
 MySqlConnection::~MySqlConnection() { close(); }
 
 MySqlConnection::MySqlConnection(MySqlConnection &&other) noexcept
-    : conn_(other.conn_) {
+    : conn_(other.conn_), last_config_(other.last_config_), has_config_(other.has_config_) {
   other.conn_ = nullptr;
+  other.has_config_ = false;
 }
 
 MySqlConnection &MySqlConnection::operator=(MySqlConnection &&other) noexcept {
   if (this != &other) {
     close();
     conn_ = other.conn_;
+    last_config_ = other.last_config_;
+    has_config_ = other.has_config_;
     other.conn_ = nullptr;
+    other.has_config_ = false;
   }
   return *this;
 }
 
 void MySqlConnection::connect(const DatabaseConfig &config) {
+  last_config_ = config;
+  has_config_ = true;
   close();
   conn_ = mysql_init(nullptr);
   if (!conn_) {
@@ -56,6 +62,8 @@ void MySqlConnection::connect_and_migrate(const DatabaseConfig &config,
     }
   }
 
+  last_config_ = config;
+  has_config_ = true;
   close();
   conn_ = mysql_init(nullptr);
   if (!conn_) {
@@ -122,18 +130,48 @@ void MySqlConnection::connect_and_migrate(const DatabaseConfig &config,
     execute(sql);
   }
 
-  // Idempotent column migration for existing `users` tables
-  const std::string col_check =
-      "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
-      "WHERE TABLE_SCHEMA = '" +
-      config.name + "' AND TABLE_NAME = 'users' AND COLUMN_NAME = 'monthly_budget_cents'";
-  if (mysql_query(conn_, col_check.c_str()) == 0) {
-    MYSQL_RES* res = mysql_store_result(conn_);
-    MYSQL_ROW row = res ? mysql_fetch_row(res) : nullptr;
-    const bool has_col = row && row[0] && std::strtol(row[0], nullptr, 10) > 0;
-    if (res) mysql_free_result(res);
-    if (!has_col) {
-      execute("ALTER TABLE users ADD COLUMN monthly_budget_cents BIGINT NULL DEFAULT NULL");
+  // Idempotent column migrations for existing tables
+  auto ensure_column = [this, &config](const std::string& table,
+                                       const std::string& column,
+                                       const std::string& alter_sql) {
+    const std::string col_check =
+        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS "
+        "WHERE TABLE_SCHEMA = '" +
+        config.name + "' AND TABLE_NAME = '" + table + "' AND COLUMN_NAME = '" + column + "'";
+    if (mysql_query(conn_, col_check.c_str()) == 0) {
+      MYSQL_RES* res = mysql_store_result(conn_);
+      MYSQL_ROW row = res ? mysql_fetch_row(res) : nullptr;
+      const bool has_col = row && row[0] && std::strtol(row[0], nullptr, 10) > 0;
+      if (res) mysql_free_result(res);
+      if (!has_col) {
+        execute(alter_sql);
+      }
+    }
+  };
+
+  ensure_column(
+      "users",
+      "monthly_budget_cents",
+      "ALTER TABLE users ADD COLUMN monthly_budget_cents BIGINT NULL DEFAULT NULL");
+  ensure_column(
+      "expense_groups",
+      "budget_cents",
+      "ALTER TABLE expense_groups ADD COLUMN budget_cents BIGINT NULL DEFAULT NULL");
+}
+
+void MySqlConnection::ensure_connected() {
+  if (!conn_) {
+    if (has_config_) {
+      connect(last_config_);
+      return;
+    }
+    throw std::runtime_error("MySQL connection is not initialized.");
+  }
+  if (mysql_ping(conn_) != 0) {
+    if (has_config_) {
+      connect(last_config_);
+    } else {
+      throw std::runtime_error(std::string("MySQL connection lost: ") + mysql_error(conn_));
     }
   }
 }
@@ -150,6 +188,9 @@ bool MySqlConnection::is_connected() const noexcept { return conn_ != nullptr; }
 void MySqlConnection::execute(const std::string &sql) {
   if (!conn_) {
     throw std::runtime_error("Cannot execute SQL on closed MySQL connection.");
+  }
+  if (has_config_ && mysql_ping(conn_) != 0) {
+    connect(last_config_);
   }
   if (mysql_query(conn_, sql.c_str()) != 0) {
     throw std::runtime_error(std::string("MySQL query error: ") +
@@ -200,6 +241,7 @@ void TransactionGuard::rollback() noexcept {
 // MySqlStatement
 // -----------------------------------------------------------------------------
 MySqlStatement::MySqlStatement(MySqlConnection &conn, const std::string &sql) {
+  conn.ensure_connected();
   if (!conn.handle()) {
     throw std::runtime_error(
         "Cannot prepare statement on closed MySQL connection.");
