@@ -91,8 +91,11 @@ export const trackbuddyApi = {
   },
 
   // Groups & Members
-  getGroups() {
-    return request('/groups');
+  getGroups(statusOrOpts) {
+    const status =
+      typeof statusOrOpts === 'string' ? statusOrOpts : statusOrOpts?.status;
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request(`/groups${qs}`);
   },
 
   createGroup(payload) {
@@ -104,6 +107,12 @@ export const trackbuddyApi = {
 
   getGroupDetails(groupId) {
     return request(`/groups/${groupId}`);
+  },
+
+  reopenGroup(groupId) {
+    return request(`/groups/${groupId}/reopen`, {
+      method: 'POST',
+    });
   },
 
   updateGroupBudget(groupId, budgetCents) {
