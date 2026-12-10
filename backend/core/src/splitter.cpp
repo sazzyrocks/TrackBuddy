@@ -1,6 +1,7 @@
 #include "trackbuddy/splitter.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -60,6 +61,9 @@ std::vector<SplitShare> compute_exact(
     if (p.exact_cents < 0) {
       throw std::invalid_argument("Exact split share cannot be negative.");
     }
+    if (running_sum > std::numeric_limits<Cents>::max() - p.exact_cents) {
+      throw std::invalid_argument("Exact split amounts overflow integer limit.");
+    }
     running_sum += p.exact_cents;
     SplitShare share;
     share.user_id = p.user_id;
@@ -80,6 +84,10 @@ std::vector<SplitShare> compute_percent(
   constexpr std::uint32_t kFullBasisPoints = 10000;
   std::uint64_t bps_sum = 0;
   for (const auto& p : participants) {
+    if (p.percentage_bps > kFullBasisPoints ||
+        bps_sum > kFullBasisPoints - p.percentage_bps) {
+      throw std::invalid_argument("Percentage splits must sum to exactly 100.00% (10000 bps).");
+    }
     bps_sum += p.percentage_bps;
   }
   if (bps_sum != kFullBasisPoints) {
@@ -96,14 +104,17 @@ std::vector<SplitShare> compute_percent(
   remainders.reserve(participants.size());
 
   Cents allocated = 0;
+  const std::uint64_t total_u = static_cast<std::uint64_t>(total_cents);
+  const std::uint64_t total_quot = total_u / kFullBasisPoints;
+  const std::uint64_t total_rem = total_u % kFullBasisPoints;
+
   for (std::size_t i = 0; i < participants.size(); ++i) {
     const auto& p = participants[i];
-    // Safe integer math up to ~$920T * 10000 in int64? Actually guard via __int128 or split?
-    // Use standard C++14 64-bit safe division if needed, or double check overflow:
-    const std::uint64_t numerator =
-        static_cast<std::uint64_t>(total_cents) * static_cast<std::uint64_t>(p.percentage_bps);
-    const Cents floored = static_cast<Cents>(numerator / kFullBasisPoints);
-    const Cents rem = static_cast<Cents>(numerator % kFullBasisPoints);
+    // Decompose total_cents = total_quot * 10000 + total_rem so multiplication never overflows.
+    const std::uint64_t bps = static_cast<std::uint64_t>(p.percentage_bps);
+    const std::uint64_t rem_product = total_rem * bps;
+    const Cents floored = static_cast<Cents>(total_quot * bps + (rem_product / kFullBasisPoints));
+    const Cents rem = static_cast<Cents>(rem_product % kFullBasisPoints);
 
     result[i].user_id = p.user_id;
     result[i].share_cents = floored;
