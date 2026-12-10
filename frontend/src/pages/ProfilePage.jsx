@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, LogOut, Save } from 'lucide-react';
+import { CheckCircle2, KeyRound, LogOut, Save } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -16,6 +16,10 @@ export function ProfilePage() {
   const [defaultCurrency, setDefaultCurrency] = useState(user?.defaultCurrency || 'USD');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMessage, setPwMessage] = useState('');
   const [error, setError] = useState('');
 
   const handleSave = async (event) => {
@@ -39,6 +43,27 @@ export function ProfilePage() {
       setError(err.message || 'Unable to update profile.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePasswordChange = async (event) => {
+    event.preventDefault();
+    if (newPassword.length < 8) {
+      setError('New password must be at least 8 characters.');
+      return;
+    }
+    setPwSaving(true);
+    setError('');
+    setPwMessage('');
+    try {
+      await trackbuddyApi.updatePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwMessage('Password updated successfully.');
+    } catch (err) {
+      setError(err.message || 'Unable to update password.');
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -145,6 +170,68 @@ export function ProfilePage() {
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             {saving ? 'Saving...' : 'Save Changes'}
+          </button>
+        </div>
+      </form>
+
+      <form
+        onSubmit={handlePasswordChange}
+        className="space-y-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs"
+      >
+        <div className="flex items-center gap-2 border-b border-border-subtle pb-3">
+          <KeyRound className="h-4 w-4 text-brand" aria-hidden="true" />
+          <h2 className="font-display text-base font-bold text-charcoal">Change Password</h2>
+        </div>
+
+        {pwMessage && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-positive-soft px-3.5 py-2.5 text-xs font-medium text-positive"
+          >
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+            <span>{pwMessage}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="current-pw" className="block text-sm font-semibold text-charcoal">
+              Current Password
+            </label>
+            <input
+              id="current-pw"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label htmlFor="new-pw" className="block text-sm font-semibold text-charcoal">
+              New Password (8+ chars)
+            </label>
+            <input
+              id="new-pw"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              className="mt-1.5 w-full rounded-xl border border-border-subtle bg-surface px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            type="submit"
+            disabled={pwSaving}
+            className="inline-flex items-center gap-2 rounded-xl bg-charcoal px-5 py-2 text-sm font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+          >
+            {pwSaving ? 'Updating...' : 'Update Password'}
           </button>
         </div>
       </form>
