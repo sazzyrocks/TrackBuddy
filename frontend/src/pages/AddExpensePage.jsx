@@ -25,6 +25,8 @@ export function AddExpensePage() {
   const isEditing = Boolean(expenseId);
   const [searchParams] = useSearchParams();
   const initialGroupId = searchParams.get('groupId') || '';
+  const initialSplitParam = searchParams.get('splitType') || '';
+  const hasExplicitSplit = ['EQUAL', 'EXACT', 'PERCENT'].includes(initialSplitParam);
 
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -40,7 +42,7 @@ export function AddExpensePage() {
   const paidByRef = useRef('');
   const [category, setCategory] = useState('General');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [splitType, setSplitType] = useState('EQUAL');
+  const [splitType, setSplitType] = useState(hasExplicitSplit ? initialSplitParam : 'EQUAL');
   const [includedIds, setIncludedIds] = useState([]);
   const [exactInputs, setExactInputs] = useState({});
   const [percentInputs, setPercentInputs] = useState({});
@@ -112,6 +114,9 @@ export function AddExpensePage() {
         const grpMembers = res.members || [];
         setMembers(grpMembers);
         setIncludedIds(grpMembers.map((m) => m.id));
+        if (!hasExplicitSplit && res.group?.defaultSplitType) {
+          setSplitType(res.group.defaultSplitType);
+        }
         if (!paidByRef.current && grpMembers.length > 0) {
           const defaultPayer = grpMembers.find((m) => m.id === user?.id) || grpMembers[0];
           if (defaultPayer) {
@@ -136,7 +141,7 @@ export function AddExpensePage() {
     return () => {
       active = false;
     };
-  }, [groupId, isEditing, user?.id]);
+  }, [groupId, isEditing, user?.id, hasExplicitSplit]);
 
   const totalCents = toCents(amountInput);
 
@@ -405,27 +410,67 @@ export function AddExpensePage() {
 
         {/* Bill Splitting Section */}
         <div className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-display text-lg font-bold text-charcoal">Split Breakdown</h2>
-              <p className="text-xs text-charcoal-muted">
-                Toggle members to include or exclude them from this bill.
-              </p>
-            </div>
+          <div>
+            <h2 className="font-display text-lg font-bold text-charcoal">
+              Split Mode: Equal Splits or Individual Splits
+            </h2>
+            <p className="mt-0.5 text-xs text-charcoal-muted">
+              First pick Equal Splits or Individual Splits, then toggle who is included in this bill.
+            </p>
+          </div>
 
-            <fieldset>
-              <legend className="visually-hidden">Split method</legend>
-              <div className="inline-flex rounded-xl bg-surface-muted p-1">
+          <fieldset className="mt-4">
+            <legend className="visually-hidden">Primary split category</legend>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setSplitType('EQUAL')}
+                className={`rounded-xl border p-3.5 text-left transition-colors ${
+                  splitType === 'EQUAL'
+                    ? 'border-brand bg-brand-soft'
+                    : 'border-border-subtle bg-canvas hover:bg-surface-muted'
+                }`}
+              >
+                <span className="block text-sm font-bold text-charcoal">Equal Splits</span>
+                <span className="mt-0.5 block text-xs text-charcoal-muted">
+                  Divide total evenly across participating members.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (splitType === 'EQUAL') setSplitType('EXACT');
+                }}
+                className={`rounded-xl border p-3.5 text-left transition-colors ${
+                  splitType !== 'EQUAL'
+                    ? 'border-brand bg-brand-soft'
+                    : 'border-border-subtle bg-canvas hover:bg-surface-muted'
+                }`}
+              >
+                <span className="block text-sm font-bold text-charcoal">Individual Splits</span>
+                <span className="mt-0.5 block text-xs text-charcoal-muted">
+                  Set custom amounts ({currency}) or percentages (%) per member.
+                </span>
+              </button>
+            </div>
+          </fieldset>
+
+          {splitType !== 'EQUAL' && (
+            <div className="mt-3 flex items-center justify-between rounded-xl border border-border-subtle bg-canvas px-3.5 py-2.5">
+              <span className="text-xs font-semibold text-charcoal-muted">
+                Individual split unit:
+              </span>
+              <div className="inline-flex rounded-lg bg-surface-muted p-0.5">
                 {[
-                  { id: 'EQUAL', label: 'Equal' },
-                  { id: 'EXACT', label: 'Custom Amount' },
-                  { id: 'PERCENT', label: 'Percentage' },
+                  { id: 'EXACT', label: `Custom Amount (${currency})` },
+                  { id: 'PERCENT', label: 'Percentage (%)' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setSplitType(tab.id)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                       splitType === tab.id
                         ? 'bg-surface text-charcoal shadow-xs'
                         : 'text-charcoal-muted hover:text-charcoal'
@@ -435,8 +480,8 @@ export function AddExpensePage() {
                   </button>
                 ))}
               </div>
-            </fieldset>
-          </div>
+            </div>
+          )}
 
           <ul className="mt-5 space-y-2.5">
             {members.map((member) => {
