@@ -14,8 +14,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { trackbuddyApi } from '../../api/trackbuddyApi';
 import { useAuth } from '../../context/AuthContext';
-import { SAMPLE_NOTIFICATIONS } from '../../data/mockData';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -109,8 +109,36 @@ export function AppShell() {
   const notifRef = useRef(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifOpenAtPath, setNotifOpenAtPath] = useState(null);
+  const [notifications, setNotifications] = useState([]);
+  const [seenIds, setSeenIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('tb_seen_notifs');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const location = useLocation();
   const notifOpen = notifOpenAtPath === location.pathname;
+
+  useEffect(() => {
+    let active = true;
+    trackbuddyApi
+      .getNotifications()
+      .then((res) => {
+        if (active) setNotifications(res.notifications || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
+
+  const markAllRead = () => {
+    const ids = notifications.map((n) => n.id);
+    setSeenIds(ids);
+    localStorage.setItem('tb_seen_notifs', JSON.stringify(ids));
+  };
 
   const openDrawer = () => {
     const dialog = drawerRef.current;
@@ -136,7 +164,8 @@ export function AppShell() {
     return () => document.removeEventListener('pointerdown', onPointerDown);
   }, [notifOpen]);
 
-  const unreadCount = SAMPLE_NOTIFICATIONS.filter((n) => n.unread).length;
+  const seenSet = new Set(seenIds);
+  const unreadCount = notifications.filter((n) => !seenSet.has(n.id)).length;
 
   return (
     <div className="flex min-h-svh bg-canvas text-charcoal">
@@ -226,23 +255,45 @@ export function AppShell() {
                 <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border-subtle bg-surface p-3 shadow-lg">
                   <div className="mb-2 flex items-center justify-between px-1">
                     <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-soft">
-                      Notifications
+                      Activity
                     </span>
-                    <span className="text-xs font-medium text-brand">{unreadCount} new</span>
-                  </div>
-                  <ul className="space-y-1.5">
-                    {SAMPLE_NOTIFICATIONS.map((item) => (
-                      <li
-                        key={item.id}
-                        className={`rounded-xl px-3 py-2 text-xs ${
-                          item.unread ? 'bg-brand-soft/60 text-charcoal' : 'bg-surface-muted text-charcoal-muted'
-                        }`}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllRead}
+                        className="text-xs font-medium text-brand hover:text-brand-hover"
                       >
-                        <p className="font-medium leading-snug">{item.text}</p>
-                        <p className="mt-1 text-[11px] text-charcoal-soft">{item.time}</p>
-                      </li>
-                    ))}
-                  </ul>
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  {notifications.length === 0 ? (
+                    <p className="rounded-xl bg-surface-muted px-3 py-4 text-center text-xs text-charcoal-muted">
+                      No group activity yet.
+                    </p>
+                  ) : (
+                    <ul className="max-h-72 space-y-1.5 overflow-y-auto">
+                      {notifications.map((item) => {
+                        const isUnread = !seenSet.has(item.id);
+                        return (
+                          <li key={item.id}>
+                            <Link
+                              to={item.link || '/'}
+                              onClick={() => setNotifOpenAtPath(null)}
+                              className={`block rounded-xl px-3 py-2 text-xs transition-colors hover:bg-surface-muted ${
+                                isUnread
+                                  ? 'bg-brand-soft/60 text-charcoal'
+                                  : 'bg-canvas text-charcoal-muted'
+                              }`}
+                            >
+                              <p className="font-medium leading-snug">{item.text}</p>
+                              <p className="mt-1 text-[11px] text-charcoal-soft">{item.date}</p>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               )}
             </div>
