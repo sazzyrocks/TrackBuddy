@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   Check,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   ReceiptText,
@@ -54,13 +55,48 @@ export function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
   const [resetSent, setResetSent] = useState(false);
+  const [resetComplete, setResetComplete] = useState(false);
+  const [resetToken, setResetToken] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+
+  const settledTabRef = useRef(null);
+  const rawTabRef = useRef(null);
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
     setError(null);
     setResetSent(false);
+    setResetComplete(false);
+    setResetToken('');
+    setResetNewPassword('');
     setShowPassword(false);
+    setShowResetPassword(false);
+  };
+
+  const handleLedgerTabKeyDown = (event) => {
+    const order = ['settled', 'raw'];
+    const refs = { settled: settledTabRef, raw: rawTabRef };
+    const currentIdx = order.indexOf(ledgerTab);
+    let nextTab = null;
+
+    if (event.key === 'ArrowRight') {
+      nextTab = order[(currentIdx + 1) % order.length];
+    } else if (event.key === 'ArrowLeft') {
+      nextTab = order[(currentIdx - 1 + order.length) % order.length];
+    } else if (event.key === 'Home') {
+      nextTab = order[0];
+    } else if (event.key === 'End') {
+      nextTab = order[order.length - 1];
+    }
+
+    if (nextTab) {
+      event.preventDefault();
+      setLedgerTab(nextTab);
+      refs[nextTab].current?.focus();
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -81,6 +117,7 @@ export function AuthPage() {
       if (mode === 'forgot') {
         await trackbuddyApi.forgotPassword(email.trim());
         setResetSent(true);
+        setResetComplete(false);
       } else if (mode === 'signup') {
         const trimmedBudget = budgetInput.trim();
         const monthlyBudgetCents = trimmedBudget ? toCents(trimmedBudget) : 0;
@@ -105,6 +142,35 @@ export function AuthPage() {
     }
   };
 
+  const handleResetSubmit = async (e) => {
+    e.preventDefault();
+    setError(null);
+
+    const form = e.currentTarget;
+    if (!form.checkValidity()) {
+      const inputs = form.querySelectorAll('input');
+      inputs.forEach(syncFieldAria);
+      const firstInvalid = form.querySelector(':invalid');
+      if (firstInvalid) firstInvalid.focus();
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await trackbuddyApi.resetPassword({
+        email: email.trim(),
+        token: resetToken.trim(),
+        newPassword: resetNewPassword,
+      });
+      setResetComplete(true);
+      setPassword('');
+    } catch (err) {
+      setError(err.message || 'Unable to reset password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const title =
     mode === 'signup'
       ? 'Create your ledger'
@@ -116,7 +182,7 @@ export function AuthPage() {
     mode === 'signup'
       ? 'Start tracking shared expenses, multi-way splits, and net settlements.'
       : mode === 'forgot'
-        ? 'Enter your account email and we will issue recovery instructions.'
+        ? 'Generate a one-time recovery token and set a new password.'
         : 'Sign in to view your group balances and record new expenses.';
 
   return (
@@ -126,13 +192,13 @@ export function AuthPage() {
         <div className="tb-rise flex flex-col gap-10 max-w-2xl">
           <div className="hidden lg:flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-brand flex items-center justify-center text-white shrink-0">
-              <ReceiptText className="w-5 h-5" strokeWidth={2} />
+              <ReceiptText className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
             </div>
             <div className="flex items-baseline gap-2.5">
               <span className="font-display font-bold text-lg tracking-tight text-white">
                 TrackBuddy
               </span>
-              <span className="text-xs font-mono uppercase tracking-wider text-white/55">
+              <span className="text-xs font-mono uppercase tracking-wider text-white/75">
                 Ledger
               </span>
             </div>
@@ -143,50 +209,60 @@ export function AuthPage() {
               Every expense. Every friend.{' '}
               <span className="text-[#5CE0B3]">Sorted cleanly.</span>
             </h2>
-            <p className="text-sm sm:text-base text-white/65 leading-relaxed max-w-xl">
+            <p className="text-sm sm:text-base text-white/80 leading-relaxed max-w-xl">
               Record shared bills in seconds using equal, exact, or percentage splits—then collapse
               tangled group debts into the minimum possible transfers.
             </p>
           </div>
 
           {/* Interactive Ledger Specimen (Architectural Hairline Grid) */}
-          <div className="border border-white/10 rounded-2xl bg-[#0F1B17] overflow-hidden">
-            <div className="px-5 py-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
+          <div className="border border-white/15 rounded-2xl bg-[#0F1B17] overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/15 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-mono uppercase tracking-wider text-white/55">
+                <p className="text-xs font-mono uppercase tracking-wider text-white/75">
                   Trip Ledger · Lisbon Autumn
                 </p>
                 <p className="text-sm font-semibold text-white mt-0.5">
-                  4 members · Total logged{' '}
-                  <span className="money-figure text-white/90">$1,284.60</span>
+                  4 members · Total spent{' '}
+                  <span className="money-figure text-white">$1,284.60</span>
                 </p>
               </div>
 
               <div
                 role="tablist"
                 aria-label="Ledger computation view"
-                className="inline-flex p-1 rounded-lg bg-[#0A1310] border border-white/10"
+                className="inline-flex p-1 rounded-lg bg-[#0A1310] border border-white/15"
               >
                 <button
+                  ref={settledTabRef}
+                  id="tab-settled"
                   type="button"
                   role="tab"
                   aria-selected={ledgerTab === 'settled'}
+                  aria-controls="panel-settled"
+                  tabIndex={ledgerTab === 'settled' ? 0 : -1}
                   onClick={() => setLedgerTab('settled')}
+                  onKeyDown={handleLedgerTabKeyDown}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${ledgerTab === 'settled'
                       ? 'bg-brand text-white'
-                      : 'text-white/60 hover:text-white'
+                      : 'text-white/80 hover:text-white'
                     }`}
                 >
                   Min transfers (2)
                 </button>
                 <button
+                  ref={rawTabRef}
+                  id="tab-raw"
                   type="button"
                   role="tab"
                   aria-selected={ledgerTab === 'raw'}
+                  aria-controls="panel-raw"
+                  tabIndex={ledgerTab === 'raw' ? 0 : -1}
                   onClick={() => setLedgerTab('raw')}
+                  onKeyDown={handleLedgerTabKeyDown}
                   className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-150 cursor-pointer active:scale-[0.98] ${ledgerTab === 'raw'
                       ? 'bg-brand text-white'
-                      : 'text-white/60 hover:text-white'
+                      : 'text-white/80 hover:text-white'
                     }`}
                 >
                   Recorded bills (4)
@@ -194,64 +270,76 @@ export function AuthPage() {
               </div>
             </div>
 
-            {ledgerTab === 'settled' ? (
-              <div className="divide-y divide-white/10">
-                <div className="px-5 py-3 flex items-center justify-between text-xs text-white/60 bg-white/[0.02]">
-                  <span>6 cross-obligations simplified via net cash-flow matching</span>
-                  <span className="font-mono text-[#5CE0B3]">-66% transfers</span>
-                </div>
-                {DEMO_TRANSFERS.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="px-5 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
-                        <span>{tx.from}</span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#5CE0B3] shrink-0" />
-                        <span>{tx.to}</span>
-                      </div>
-                      <p className="text-xs text-white/55 mt-0.5">{tx.reason}</p>
+            <div
+              id="panel-settled"
+              role="tabpanel"
+              aria-labelledby="tab-settled"
+              tabIndex={0}
+              hidden={ledgerTab !== 'settled'}
+              className="divide-y divide-white/10"
+            >
+              <div className="px-5 py-3 flex items-center justify-between text-xs text-white/80 bg-white/[0.03]">
+                <span>6 cross-obligations simplified via net cash-flow matching</span>
+                <span className="font-mono text-[#5CE0B3]">-66% transfers</span>
+              </div>
+              {DEMO_TRANSFERS.map((tx) => (
+                <div
+                  key={tx.id}
+                  className="px-5 py-4 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-white">
+                      <span>{tx.from}</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#5CE0B3] shrink-0" aria-hidden="true" />
+                      <span>{tx.to}</span>
                     </div>
-                    <span className="money-figure text-sm font-semibold text-[#5CE0B3] shrink-0">
-                      {tx.amount}
-                    </span>
+                    <p className="text-xs text-white/75 mt-0.5">{tx.reason}</p>
                   </div>
-                ))}
-                <div className="px-5 py-3.5 flex items-center justify-between text-xs text-white/60">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-[#5CE0B3]" />
-                    Net zero balance verified across all 4 participants
+                  <span className="money-figure text-sm font-semibold text-[#5CE0B3] shrink-0">
+                    {tx.amount}
                   </span>
-                  <span className="money-figure text-white/80">2 transfers</span>
                 </div>
+              ))}
+              <div className="px-5 py-3.5 flex items-center justify-between text-xs text-white/80">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-[#5CE0B3]" aria-hidden="true" />
+                  Net zero balance verified across all 4 participants
+                </span>
+                <span className="money-figure text-white/90">2 transfers</span>
               </div>
-            ) : (
-              <div className="divide-y divide-white/10">
-                {DEMO_RAW_ENTRIES.map((item) => (
-                  <div
-                    key={item.id}
-                    className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{item.title}</p>
-                      <p className="text-xs text-white/55 mt-0.5">
-                        Paid by {item.payer} · {item.split}
-                      </p>
-                    </div>
-                    <span className="money-figure text-sm font-semibold text-white/90 shrink-0">
-                      {item.amount}
-                    </span>
+            </div>
+
+            <div
+              id="panel-raw"
+              role="tabpanel"
+              aria-labelledby="tab-raw"
+              tabIndex={0}
+              hidden={ledgerTab !== 'raw'}
+              className="divide-y divide-white/10"
+            >
+              {DEMO_RAW_ENTRIES.map((item) => (
+                <div
+                  key={item.id}
+                  className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-white/[0.03] transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white truncate">{item.title}</p>
+                    <p className="text-xs text-white/75 mt-0.5">
+                      Paid by {item.payer} · {item.split}
+                    </p>
                   </div>
-                ))}
-              </div>
-            )}
+                  <span className="money-figure text-sm font-semibold text-white shrink-0">
+                    {item.amount}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
-        <div className="mt-10 pt-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-white/55">
+        <div className="mt-10 pt-5 border-t border-white/15 flex flex-wrap items-center justify-between gap-3 text-xs text-white/75">
           <span>Equal · Exact · Percentage splits with exclusions</span>
-          <span className="font-mono text-white/45">REST API · MySQL Ledger</span>
+          <span className="font-mono text-white/75">Simplified settlements · Clear audit trail</span>
         </div>
       </aside>
 
@@ -261,7 +349,7 @@ export function AuthPage() {
           {/* Mobile Brand Mark */}
           <div className="flex items-center gap-2.5 mb-8 lg:hidden">
             <div className="w-9 h-9 rounded-xl bg-brand flex items-center justify-center text-white shrink-0">
-              <ReceiptText className="w-5 h-5" strokeWidth={2} />
+              <ReceiptText className="w-5 h-5" strokeWidth={2} aria-hidden="true" />
             </div>
             <span className="font-display font-bold text-lg tracking-tight text-charcoal">
               TrackBuddy
@@ -269,9 +357,14 @@ export function AuthPage() {
           </div>
 
           {mode !== 'forgot' ? (
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-canvas border border-border-subtle mb-7">
+            <div
+              role="group"
+              aria-label="Authentication mode"
+              className="grid grid-cols-2 p-1 rounded-xl bg-canvas border border-border-subtle mb-7"
+            >
               <button
                 type="button"
+                aria-pressed={mode === 'login'}
                 onClick={() => switchMode('login')}
                 className={`py-2.5 text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer active:scale-[0.98] ${mode === 'login'
                     ? 'bg-surface text-charcoal shadow-xs border border-border-subtle/70'
@@ -282,6 +375,7 @@ export function AuthPage() {
               </button>
               <button
                 type="button"
+                aria-pressed={mode === 'signup'}
                 onClick={() => switchMode('signup')}
                 className={`py-2.5 text-sm font-semibold rounded-lg transition-all duration-150 cursor-pointer active:scale-[0.98] ${mode === 'signup'
                     ? 'bg-surface text-charcoal shadow-xs border border-border-subtle/70'
@@ -297,7 +391,7 @@ export function AuthPage() {
               onClick={() => switchMode('login')}
               className="inline-flex items-center gap-1.5 text-sm font-medium text-charcoal-muted hover:text-charcoal mb-7 transition-colors cursor-pointer active:scale-[0.98]"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               Back to Sign In
             </button>
           )}
@@ -311,12 +405,12 @@ export function AuthPage() {
 
           {error && <ErrorBanner message={error} />}
 
-          {mode === 'forgot' && resetSent ? (
+          {mode === 'forgot' && resetComplete ? (
             <div className="rounded-xl border border-positive/25 bg-positive-soft p-5 space-y-3">
-              <p className="text-sm font-semibold text-positive">Recovery instructions dispatched</p>
+              <p className="text-sm font-semibold text-positive">Password updated</p>
               <p className="text-sm text-charcoal-muted leading-relaxed">
-                If an account exists for <strong className="text-charcoal">{email}</strong>, a
-                password reset link has been logged for that address.
+                Your password for <strong className="text-charcoal">{email}</strong> has been
+                updated. You can now sign in with your new password.
               </p>
               <button
                 type="button"
@@ -326,6 +420,134 @@ export function AuthPage() {
                 Return to sign in
               </button>
             </div>
+          ) : mode === 'forgot' && resetSent ? (
+            <div className="space-y-5">
+              <div className="rounded-xl border border-brand-border bg-brand-soft/60 p-4 space-y-2">
+                <p className="text-sm font-semibold text-charcoal">Local recovery mode</p>
+                <p className="text-xs text-charcoal-muted leading-relaxed">
+                  If an account exists for <strong className="text-charcoal">{email}</strong>, a
+                  one-time reset token was printed to the local TrackBuddy server console. Enter
+                  that token and your new password below.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetSent(false);
+                    setError(null);
+                  }}
+                  className="text-xs font-semibold text-brand hover:text-brand-hover transition-colors cursor-pointer"
+                >
+                  Request a new token
+                </button>
+              </div>
+
+              <form onSubmit={handleResetSubmit} noValidate className="space-y-4">
+                <div className="tb-field flex flex-col gap-2">
+                  <label htmlFor="reset-email" className="text-sm font-medium text-charcoal">
+                    Email Address
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <input
+                      id="reset-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        syncFieldAria(e.currentTarget);
+                      }}
+                      onBlur={(e) => syncFieldAria(e.currentTarget)}
+                      aria-describedby="reset-email-err"
+                      placeholder="you@domain.com"
+                      className="tb-input w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
+                    />
+                  </div>
+                  <p id="reset-email-err" className="tb-error-msg text-xs text-negative">
+                    Enter a valid email address.
+                  </p>
+                </div>
+
+                <div className="tb-field flex flex-col gap-2">
+                  <label htmlFor="reset-token" className="text-sm font-medium text-charcoal">
+                    One-Time Reset Token
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <input
+                      id="reset-token"
+                      type="text"
+                      required
+                      minLength={8}
+                      autoComplete="one-time-code"
+                      value={resetToken}
+                      onChange={(e) => {
+                        setResetToken(e.target.value);
+                        syncFieldAria(e.currentTarget);
+                      }}
+                      onBlur={(e) => syncFieldAria(e.currentTarget)}
+                      aria-describedby="reset-token-err"
+                      placeholder="Paste token from server console"
+                      className="tb-input font-mono w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft placeholder:font-sans focus:outline-none focus:border-brand transition-colors"
+                    />
+                  </div>
+                  <p id="reset-token-err" className="tb-error-msg text-xs text-negative">
+                    Enter the one-time reset token.
+                  </p>
+                </div>
+
+                <div className="tb-field flex flex-col gap-2">
+                  <label htmlFor="reset-new-password" className="text-sm font-medium text-charcoal">
+                    New Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                    <input
+                      id="reset-new-password"
+                      type={showResetPassword ? 'text' : 'password'}
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={resetNewPassword}
+                      onChange={(e) => {
+                        setResetNewPassword(e.target.value);
+                        syncFieldAria(e.currentTarget);
+                      }}
+                      onBlur={(e) => syncFieldAria(e.currentTarget)}
+                      aria-describedby="reset-password-err"
+                      placeholder="At least 8 characters"
+                      className="tb-input w-full pl-10 pr-11 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowResetPassword((prev) => !prev)}
+                      aria-pressed={showResetPassword}
+                      aria-label={showResetPassword ? 'Hide password' : 'Show password'}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-charcoal-soft hover:text-charcoal hover:bg-surface-muted transition-colors cursor-pointer"
+                    >
+                      {showResetPassword ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                  <p id="reset-password-err" className="tb-error-msg text-xs text-negative">
+                    Password must be at least 8 characters.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full mt-1 py-3 px-4 rounded-xl bg-brand hover:bg-brand-hover disabled:opacity-60 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.98] cursor-pointer"
+                >
+                  {loading ? 'Resetting password...' : 'Update Password'}
+                  {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
+                </button>
+              </form>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} noValidate className="space-y-5">
               {mode === 'signup' && (
@@ -334,7 +556,7 @@ export function AuthPage() {
                     Full Name
                   </label>
                   <div className="relative">
-                    <User className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <User className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       id="auth-name"
                       type="text"
@@ -350,7 +572,7 @@ export function AuthPage() {
                       onBlur={(e) => syncFieldAria(e.currentTarget)}
                       aria-describedby="auth-name-err"
                       placeholder="Nadia Okafor"
-                      className="tb-input w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft/75 focus:outline-none focus:border-brand transition-colors"
+                      className="tb-input w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
                     />
                   </div>
                   <p id="auth-name-err" className="tb-error-msg text-xs text-negative">
@@ -364,7 +586,7 @@ export function AuthPage() {
                   Email Address
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     id="auth-email"
                     type="email"
@@ -378,7 +600,7 @@ export function AuthPage() {
                     onBlur={(e) => syncFieldAria(e.currentTarget)}
                     aria-describedby="auth-email-err"
                     placeholder="you@domain.com"
-                    className="tb-input w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft/75 focus:outline-none focus:border-brand transition-colors"
+                    className="tb-input w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
                   />
                 </div>
                 <p id="auth-email-err" className="tb-error-msg text-xs text-negative">
@@ -403,12 +625,12 @@ export function AuthPage() {
                     )}
                   </div>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Lock className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       id="auth-password"
                       type={showPassword ? 'text' : 'password'}
                       required
-                      minLength={6}
+                      minLength={8}
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       value={password}
                       onChange={(e) => {
@@ -417,8 +639,8 @@ export function AuthPage() {
                       }}
                       onBlur={(e) => syncFieldAria(e.currentTarget)}
                       aria-describedby="auth-password-err"
-                      placeholder="At least 6 characters"
-                      className="tb-input w-full pl-10 pr-11 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft/75 focus:outline-none focus:border-brand transition-colors"
+                      placeholder="At least 8 characters"
+                      className="tb-input w-full pl-10 pr-11 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
                     />
                     <button
                       type="button"
@@ -428,14 +650,14 @@ export function AuthPage() {
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-charcoal-soft hover:text-charcoal hover:bg-surface-muted transition-colors cursor-pointer"
                     >
                       {showPassword ? (
-                        <EyeOff className="w-4 h-4" />
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
                       ) : (
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-4 h-4" aria-hidden="true" />
                       )}
                     </button>
                   </div>
                   <p id="auth-password-err" className="tb-error-msg text-xs text-negative">
-                    Password must be at least 6 characters.
+                    Password must be at least 8 characters.
                   </p>
                 </div>
               )}
@@ -449,7 +671,7 @@ export function AuthPage() {
                     <span className="text-xs text-charcoal-soft">Optional</span>
                   </div>
                   <div className="relative">
-                    <Wallet className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Wallet className="w-4 h-4 text-charcoal-soft absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       id="auth-budget"
                       type="number"
@@ -464,7 +686,7 @@ export function AuthPage() {
                       onBlur={(e) => syncFieldAria(e.currentTarget)}
                       aria-describedby="auth-budget-hint"
                       placeholder="1200.00"
-                      className="tb-input money-figure w-full pl-10 pr-14 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft/75 focus:outline-none focus:border-brand transition-colors"
+                      className="tb-input money-figure w-full pl-10 pr-14 py-2.5 rounded-xl border border-border-subtle bg-surface text-sm text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:border-brand transition-colors"
                     />
                     <span className="text-xs font-mono text-charcoal-soft absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                       USD
@@ -486,10 +708,25 @@ export function AuthPage() {
                   : mode === 'signup'
                     ? 'Create Account'
                     : mode === 'forgot'
-                      ? 'Send Reset Link'
+                      ? 'Generate Reset Token'
                       : 'Sign In'}
-                {!loading && <ArrowRight className="w-4 h-4" />}
+                {!loading && <ArrowRight className="w-4 h-4" aria-hidden="true" />}
               </button>
+
+              {mode === 'forgot' && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null);
+                      setResetSent(true);
+                    }}
+                    className="text-xs font-medium text-charcoal-muted hover:text-brand transition-colors cursor-pointer"
+                  >
+                    Already have a reset token? Enter it here
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </div>
