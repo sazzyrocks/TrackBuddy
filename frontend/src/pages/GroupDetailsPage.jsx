@@ -3,8 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   Plus,
   ReceiptText,
+  RotateCcw,
   Trash2,
   UserMinus,
   UserPlus,
@@ -34,6 +36,13 @@ export function GroupDetailsPage() {
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
+  const [payingKey, setPayingKey] = useState('');
+  const [archiveNotice, setArchiveNotice] = useState('');
+  const [showDirectPay, setShowDirectPay] = useState(false);
+  const [payToUserId, setPayToUserId] = useState('');
+  const [payAmountInput, setPayAmountInput] = useState('');
+  const [directPaying, setDirectPaying] = useState(false);
+  const [reopening, setReopening] = useState(false);
 
   const loadGroup = useCallback(async () => {
     setLoading(true);
@@ -103,6 +112,79 @@ export function GroupDetailsPage() {
     }
   };
 
+  const handlePayTransfer = async (transfer, index) => {
+    const key = `${transfer.fromUserId}-${transfer.toUserId}-${index}`;
+    setPayingKey(key);
+    setError('');
+    setArchiveNotice('');
+    try {
+      const res = await trackbuddyApi.recordSettlement(groupId, {
+        fromUserId: transfer.fromUserId,
+        toUserId: transfer.toUserId,
+        amountCents: transfer.amountCents,
+        status: 'SETTLED',
+        note: 'Paid via group ledger',
+      });
+      if (res?.groupArchived) {
+        setArchiveNotice(
+          'All group balances are now settled! This group has moved from your Active Queue to Previous Trips.',
+        );
+      }
+      await loadGroup();
+    } catch (err) {
+      setError(err.message || 'Could not record payment.');
+    } finally {
+      setPayingKey('');
+    }
+  };
+
+  const handleCreatorDirectPay = async (event) => {
+    event.preventDefault();
+    const amountCents = toCents(payAmountInput);
+    if (!payToUserId || amountCents <= 0) {
+      setError('Select a member and enter a payment amount greater than zero.');
+      return;
+    }
+    setDirectPaying(true);
+    setError('');
+    setArchiveNotice('');
+    try {
+      const res = await trackbuddyApi.recordSettlement(groupId, {
+        fromUserId: user.id,
+        toUserId: Number(payToUserId),
+        amountCents,
+        status: 'SETTLED',
+        note: 'Direct payment by group creator',
+      });
+      setPayAmountInput('');
+      setShowDirectPay(false);
+      if (res?.groupArchived) {
+        setArchiveNotice(
+          'All group balances are now settled! This group has moved from your Active Queue to Previous Trips.',
+        );
+      }
+      await loadGroup();
+    } catch (err) {
+      setError(err.message || 'Could not record payment.');
+    } finally {
+      setDirectPaying(false);
+    }
+  };
+
+  const handleReopenGroup = async () => {
+    setReopening(true);
+    setError('');
+    setArchiveNotice('');
+    try {
+      await trackbuddyApi.reopenGroup(groupId);
+      await loadGroup();
+    } catch (err) {
+      setError(err.message || 'Could not reopen group.');
+    } finally {
+      setReopening(false);
+    }
+  };
+
   if (loading) return <LoadingSkeleton rows={4} />;
 
   const group = details?.group;
@@ -121,34 +203,80 @@ export function GroupDetailsPage() {
   const members = details.members || [];
   const memberBalances = details.memberBalances || [];
   const simplifiedTransfers = details.simplifiedTransfers || [];
+  const settlements = details.settlements || [];
   const expenses = details.expenses || [];
+  const isSettled = group.status === 'SETTLED';
+  const isCreator = group.createdBy === user?.id;
+  const otherMembers = members.filter((m) => m.id !== user?.id);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={group.name}
-        subtitle={`${group.category} group · ${members.length} members`}
+        subtitle={`${group.category} group · ${members.length} members${
+          isSettled ? ' · Settled & archived' : ''
+        }`}
         actions={
           <>
             <Link
-              to="/groups"
+              to={isSettled ? '/previous-trips' : '/groups'}
               className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              All Groups
+              {isSettled ? 'Previous Trips' : 'All Groups'}
             </Link>
-            <Link
-              to={`/expenses/new?groupId=${group.id}`}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Add Expense
-            </Link>
+            {isSettled ? (
+              <button
+                type="button"
+                onClick={handleReopenGroup}
+                disabled={reopening}
+                className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted disabled:opacity-60"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                {reopening ? 'Reopening...' : 'Reopen Group'}
+              </button>
+            ) : (
+              <Link
+                to={`/expenses/new?groupId=${group.id}&splitType=${group.defaultSplitType || 'EQUAL'}`}
+                className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add Expense
+              </Link>
+            )}
           </>
         }
       />
 
       <ErrorBanner message={error} onRetry={loadGroup} />
+
+      {(archiveNotice || isSettled) && (
+        <div
+          role="status"
+          className="flex flex-col gap-3 rounded-2xl border border-emerald-200 bg-positive-soft px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2.5">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-positive" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-bold text-positive">
+                {archiveNotice || 'This trip / group bill is settled'}
+              </p>
+              <p className="mt-0.5 text-xs text-charcoal-muted">
+                Removed from the active groups queue and saved here in Previous Trips
+                {group.settledAt ? ` (${group.settledAt})` : ''} so every member can inspect who paid
+                how much.
+              </p>
+            </div>
+          </div>
+          <Link
+            to="/previous-trips"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-surface px-3.5 py-2 text-xs font-semibold text-charcoal shadow-xs hover:bg-surface-muted"
+          >
+            View Previous Trips
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
@@ -336,32 +464,138 @@ export function GroupDetailsPage() {
           </form>
 
           <div className="border-t border-border-subtle pt-4">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-bold text-charcoal">
                 Simplified Settlement Plan
               </h3>
-              <Link to="/balances" className="text-xs font-semibold text-brand">
-                Details →
-              </Link>
+              <div className="flex items-center gap-3">
+                {!isSettled && isCreator && otherMembers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!payToUserId && otherMembers[0]) {
+                        setPayToUserId(String(otherMembers[0].id));
+                      }
+                      setShowDirectPay((prev) => !prev);
+                    }}
+                    className="rounded-lg border border-brand-border bg-brand-soft px-2.5 py-1 text-xs font-semibold text-brand-hover hover:bg-orange-100"
+                  >
+                    {showDirectPay ? 'Close Pay' : 'Pay Member'}
+                  </button>
+                )}
+                <Link to="/balances" className="text-xs font-semibold text-brand">
+                  Details →
+                </Link>
+              </div>
             </div>
+
+            {showDirectPay && !isSettled && isCreator && otherMembers.length > 0 && (
+              <form
+                onSubmit={handleCreatorDirectPay}
+                className="mb-3 space-y-2.5 rounded-xl border border-brand-border bg-brand-soft/40 p-3"
+              >
+                <p className="text-xs font-semibold text-charcoal">
+                  Record a direct payment from you ({user?.name})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    aria-label="Member to pay"
+                    value={payToUserId || String(otherMembers[0].id)}
+                    onChange={(e) => setPayToUserId(e.target.value)}
+                    className="flex-1 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-charcoal outline-none focus:border-brand"
+                  >
+                    {otherMembers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        Pay {m.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    aria-label="Payment amount"
+                    value={payAmountInput}
+                    onChange={(e) => setPayAmountInput(e.target.value)}
+                    placeholder="0.00"
+                    className="money-figure w-28 rounded-lg border border-border-subtle bg-surface px-2.5 py-1.5 text-xs text-charcoal outline-none focus:border-brand"
+                  />
+                  <button
+                    type="submit"
+                    disabled={directPaying}
+                    className="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+                  >
+                    {directPaying ? 'Paying...' : 'Pay Now'}
+                  </button>
+                </div>
+              </form>
+            )}
+
             {simplifiedTransfers.length === 0 ? (
               <p className="text-xs text-charcoal-muted">All balances in this group are settled.</p>
             ) : (
               <ul className="space-y-2">
-                {simplifiedTransfers.map((t, idx) => (
-                  <li
-                    key={`${t.fromUserId}-${t.toUserId}-${idx}`}
-                    className="flex items-center justify-between rounded-xl bg-brand-soft/60 px-3 py-2 text-xs"
-                  >
-                    <span className="font-semibold text-charcoal">
-                      {t.fromName} → {t.toName}
-                    </span>
-                    <span className="money-figure font-bold text-brand-hover">
-                      {formatCents(t.amountCents, currency)}
-                    </span>
-                  </li>
-                ))}
+                {simplifiedTransfers.map((t, idx) => {
+                  const key = `${t.fromUserId}-${t.toUserId}-${idx}`;
+                  const isDebtor = t.fromUserId === user?.id;
+                  const canSettle = isDebtor || t.toUserId === user?.id || isCreator;
+                  return (
+                    <li
+                      key={key}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-brand-soft/60 px-3 py-2.5 text-xs"
+                    >
+                      <span className="font-semibold text-charcoal">
+                        {t.fromName} → {t.toName}
+                      </span>
+                      <div className="flex items-center gap-2.5">
+                        <span className="money-figure font-bold text-brand-hover">
+                          {formatCents(t.amountCents, currency)}
+                        </span>
+                        {canSettle && (
+                          <button
+                            type="button"
+                            disabled={payingKey === key}
+                            onClick={() => handlePayTransfer(t, idx)}
+                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                              isDebtor || isCreator
+                                ? 'bg-brand text-white hover:bg-brand-hover'
+                                : 'bg-charcoal text-white hover:bg-zinc-800'
+                            }`}
+                          >
+                            {payingKey === key ? 'Paying...' : isDebtor ? 'Pay' : 'Mark Paid'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
+            )}
+
+            {settlements.length > 0 && (
+              <div className="mt-4 border-t border-border-subtle pt-3">
+                <p className="mb-2 text-xs font-semibold text-charcoal-soft uppercase tracking-wider">
+                  Completed Payments
+                </p>
+                <ul className="space-y-1.5">
+                  {settlements.map((s) => (
+                    <li
+                      key={s.id}
+                      className="flex items-center justify-between rounded-lg bg-canvas px-3 py-1.5 text-xs"
+                    >
+                      <span className="text-charcoal-muted">
+                        <strong className="text-charcoal">{s.fromName}</strong> paid{' '}
+                        <strong className="text-charcoal">{s.toName}</strong>
+                        {s.date ? ` · ${s.date}` : ''}
+                      </span>
+                      <span className="money-figure font-semibold text-positive">
+                        {formatCents(s.amountCents, currency)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         </section>
