@@ -21,7 +21,15 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { LoadingSkeleton } from '../components/ui/LoadingSkeleton';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
-const CATEGORY_COLORS = ['#0E6E52', '#13211C', '#C27834', '#4B7F71', '#6C7B74', '#8FA89C'];
+const CATEGORY_COLORS = ['#0E6E52', '#13211C', '#2E5D4F', '#475750', '#638C7E', '#8FA89C'];
+
+const TOOLTIP_CONTENT_STYLE = {
+  backgroundColor: '#FCFBF8',
+  color: '#13211C',
+  borderRadius: '12px',
+  border: '1px solid #D8D2C5',
+  fontSize: '12px',
+};
 
 const RANGE_OPTIONS = [
   { id: '3m', label: '3M' },
@@ -39,6 +47,27 @@ export function AnalyticsPage() {
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleGroupChange = (nextGroupId) => {
+    setGroupId(nextGroupId);
+    setReport(null);
+    setLoading(true);
+    setError('');
+  };
+
+  const handleRangeChange = (nextRange) => {
+    setRange(nextRange);
+    setReport(null);
+    setLoading(true);
+    setError('');
+  };
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -56,7 +85,7 @@ export function AnalyticsPage() {
     return () => {
       active = false;
     };
-  }, [groupId, range]);
+  }, [groupId, range, reloadKey]);
 
   if (loading) return <LoadingSkeleton rows={4} />;
 
@@ -76,7 +105,7 @@ export function AnalyticsPage() {
             <select
               aria-label="Filter analytics by group"
               value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
+              onChange={(e) => handleGroupChange(e.target.value)}
               className="rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-xs font-semibold text-charcoal outline-none focus:border-brand"
             >
               <option value="all">All Groups</option>
@@ -91,7 +120,8 @@ export function AnalyticsPage() {
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setRange(opt.id)}
+                  aria-pressed={range === opt.id}
+                  onClick={() => handleRangeChange(opt.id)}
                   className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                     range === opt.id
                       ? 'bg-surface text-charcoal shadow-xs'
@@ -106,9 +136,11 @@ export function AnalyticsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {report && (
+        <>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
           label="Total Tracked Spend"
           value={formatCents(report?.grandTotalCents || 0, currency)}
@@ -152,13 +184,7 @@ export function AnalyticsPage() {
                   <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={{ fill: '#E7E3D8' }}
-                    contentStyle={{
-                      backgroundColor: '#FCFBF8',
-                      color: '#13211C',
-                      borderRadius: '12px',
-                      border: '1px solid #D8D2C5',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
                   />
                   <Bar dataKey="total" name="Total" fill="#9DCAB8" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="yourShare" name="Your Share" fill="#0E6E52" radius={[6, 6, 0, 0]} />
@@ -191,7 +217,7 @@ export function AnalyticsPage() {
                       />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
@@ -227,13 +253,7 @@ export function AnalyticsPage() {
                   <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={{ fill: '#E7E3D8' }}
-                    contentStyle={{
-                      backgroundColor: '#FCFBF8',
-                      color: '#13211C',
-                      borderRadius: '12px',
-                      border: '1px solid #D8D2C5',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
                   />
                   <Bar dataKey="paid" name="Paid" fill="#0E6E52" radius={[6, 6, 0, 0]} />
                   <Bar dataKey="fairShare" name="Fair Share" fill="#13211C" radius={[6, 6, 0, 0]} />
@@ -254,13 +274,7 @@ export function AnalyticsPage() {
                   <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
                   <Tooltip
                     cursor={{ fill: '#E7E3D8' }}
-                    contentStyle={{
-                      backgroundColor: '#FCFBF8',
-                      color: '#13211C',
-                      borderRadius: '12px',
-                      border: '1px solid #D8D2C5',
-                      fontSize: '12px',
-                    }}
+                    contentStyle={TOOLTIP_CONTENT_STYLE}
                   />
                   <Bar dataKey="total" name="Group Spend" fill="#0E6E52" radius={[6, 6, 0, 0]} />
                 </BarChart>
@@ -268,6 +282,8 @@ export function AnalyticsPage() {
             </div>
           </section>
         </div>
+      )}
+        </>
       )}
     </div>
   );
