@@ -26,6 +26,18 @@ std::string escape_sql(MySqlConnection &conn, const std::string &input) {
   return out;
 }
 
+std::string escape_like(const std::string &input) {
+  std::string out;
+  out.reserve(input.size() * 2);
+  for (char ch : input) {
+    if (ch == '!' || ch == '%' || ch == '_') {
+      out.push_back('!');
+    }
+    out.push_back(ch);
+  }
+  return out;
+}
+
 ResultPtr query_result(MySqlConnection &conn, const std::string &sql) {
   conn.execute(sql);
   MYSQL_RES *raw = mysql_store_result(conn.handle());
@@ -264,16 +276,16 @@ MySqlUserRepository::list_by_ids(const std::vector<UserId> &ids) {
 }
 
 std::vector<User> MySqlUserRepository::search_users(const std::string &query) {
-  const std::string escaped = escape_sql(conn_, query);
+  const std::string escaped = escape_sql(conn_, escape_like(query));
   const std::string sql =
-      escaped.empty()
+      query.empty()
           ? "SELECT id, name, email, default_currency, monthly_budget_cents "
             "FROM users ORDER BY name ASC LIMIT 25"
           : "SELECT id, name, email, default_currency, monthly_budget_cents "
             "FROM users "
             "WHERE name LIKE '%" +
-                escaped + "%' OR email LIKE '%" + escaped +
-                "%' ORDER BY name ASC LIMIT 25";
+                escaped + "%' ESCAPE '!' OR email LIKE '%" + escaped +
+                "%' ESCAPE '!' ORDER BY name ASC LIMIT 25";
   ResultPtr res = query_result(conn_, sql);
   std::vector<User> users;
   MYSQL_ROW row;
@@ -305,6 +317,31 @@ void MySqlUserRepository::update_password(UserId id,
   stmt.bind_string(password_hash);
   stmt.bind_uint64(id);
   stmt.execute();
+}
+
+bool MySqlUserRepository::reset_password_with_token(
+    UserId id, const std::string &token_hash,
+    const std::string &password_hash) {
+  TransactionGuard tx(conn_);
+  MySqlStatement reset_stmt(
+      conn_,
+      "UPDATE password_resets SET used_at = NOW() "
+      "WHERE user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > NOW()");
+  reset_stmt.bind_uint64(id);
+  reset_stmt.bind_string(token_hash);
+  reset_stmt.execute();
+  if (mysql_stmt_affected_rows(reset_stmt.handle()) != 1) {
+    tx.rollback();
+    return false;
+  }
+
+  MySqlStatement user_stmt(conn_,
+                           "UPDATE users SET password_hash = ? WHERE id = ?");
+  user_stmt.bind_string(password_hash);
+  user_stmt.bind_uint64(id);
+  user_stmt.execute();
+  tx.commit();
+  return true;
 }
 
 // -----------------------------------------------------------------------------
