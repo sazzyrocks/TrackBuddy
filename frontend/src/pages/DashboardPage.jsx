@@ -160,19 +160,21 @@ export function DashboardPage() {
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlySpending} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e4e4e7" vertical={false} />
-                <XAxis dataKey="month" tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#52525b', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#D8D2C5" vertical={false} />
+                <XAxis dataKey="month" tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fill: '#475750', fontSize: 12 }} axisLine={false} tickLine={false} />
                 <Tooltip
-                  cursor={{ fill: '#f4f4f5' }}
+                  cursor={{ fill: '#E7E3D8' }}
                   contentStyle={{
+                    backgroundColor: '#FCFBF8',
+                    color: '#13211C',
                     borderRadius: '12px',
-                    border: '1px solid #e4e4e7',
+                    border: '1px solid #D8D2C5',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="total" name={`Group Total (${currency})`} fill="#fed7aa" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="yourShare" name={`Your Share (${currency})`} fill="#f97316" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total" name={`Group Total (${currency})`} fill="#9DCAB8" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="yourShare" name={`Your Share (${currency})`} fill="#0E6E52" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
