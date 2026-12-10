@@ -21,6 +21,13 @@ export function PreviousTripsPage() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -37,7 +44,7 @@ export function PreviousTripsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     return groups.filter((g) => {
@@ -65,7 +72,7 @@ export function PreviousTripsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">
@@ -73,6 +80,7 @@ export function PreviousTripsPage() {
             <button
               key={cat}
               type="button"
+              aria-pressed={category === cat}
               onClick={() => setCategory(cat)}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 category === cat
@@ -102,13 +110,26 @@ export function PreviousTripsPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState
-          icon={History}
-          title="No settled trips archived yet"
-          description="When all bills in an active group are paid off, the group automatically moves here with full member payment records."
-          actionLabel="View Active Groups"
-          actionTo="/groups"
-        />
+        groups.length > 0 ? (
+          <EmptyState
+            icon={History}
+            title="No matching settled trips"
+            description="No archived trips match your current category or search filter."
+            actionLabel="Clear Filters"
+            onAction={() => {
+              setCategory('All');
+              setQuery('');
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={History}
+            title="No settled trips archived yet"
+            description="When all bills in an active group are paid off, the group automatically moves here with full member payment records."
+            actionLabel="View Active Groups"
+            actionTo="/groups"
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           {filtered.map((group) => (
@@ -146,13 +167,13 @@ export function PreviousTripsPage() {
                     {(group.memberSummaries || []).map((member) => (
                       <li
                         key={member.userId}
-                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0 text-xs"
                       >
                         <span className="font-semibold text-charcoal">
                           {member.userName}
                           {member.userId === user?.id ? ' (You)' : ''}
                         </span>
-                        <div className="flex items-center gap-4 text-right">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-right">
                           <span className="text-charcoal-muted">
                             Paid{' '}
                             <strong className="money-figure text-charcoal">
