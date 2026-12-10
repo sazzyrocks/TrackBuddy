@@ -125,18 +125,27 @@ export function BalancesPage() {
 
       {viewMode === 'simplified' ? (
         <section className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-bold text-charcoal">
                 Minimum Transfers to Settle All Groups
               </h2>
               <p className="text-xs text-charcoal-muted">
-                Calculated by the C++ DebtSimplifier to eliminate redundant back-and-forth payments.
+                {summary.rawPairwiseCount > transfers.length
+                  ? `Simplified ${summary.rawPairwiseCount} direct pairwise debts into ${transfers.length} transfer${transfers.length === 1 ? '' : 's'}.`
+                  : 'Calculated by the C++ DebtSimplifier to eliminate redundant back-and-forth payments.'}
               </p>
             </div>
-            <Link to="/settlements" className="text-xs font-semibold text-brand hover:text-brand-hover">
-              Settlement history →
-            </Link>
+            <div className="flex items-center gap-2">
+              {summary.rawPairwiseCount > 0 && (
+                <Badge variant="positive">
+                  {summary.rawPairwiseCount} → {transfers.length} transfers
+                </Badge>
+              )}
+              <Link to="/settlements" className="text-xs font-semibold text-brand hover:text-brand-hover">
+                Settlement history →
+              </Link>
+            </div>
           </div>
 
           {transfers.length === 0 ? (
