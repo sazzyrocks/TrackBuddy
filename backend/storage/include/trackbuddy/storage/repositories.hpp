@@ -31,6 +31,9 @@ public:
   virtual void update_password(UserId id, const std::string &password_hash) = 0;
   virtual void create_password_reset(UserId id,
                                      const std::string &token_hash) = 0;
+  virtual bool reset_password_with_token(UserId id,
+                                         const std::string &token_hash,
+                                         const std::string &password_hash) = 0;
 };
 
 class IGroupRepository {
