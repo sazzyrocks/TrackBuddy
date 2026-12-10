@@ -4,6 +4,7 @@ import { AppShell } from './components/layout/AppShell';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { GroupsPage } from './pages/GroupsPage';
+import { PreviousTripsPage } from './pages/PreviousTripsPage';
 import { CreateGroupPage } from './pages/CreateGroupPage';
 import { GroupDetailsPage } from './pages/GroupDetailsPage';
 import { GroupExpensesPage } from './pages/GroupExpensesPage';
@@ -31,6 +32,7 @@ export default function App() {
           <Route element={<ProtectedShell />}>
             <Route path="/" element={<DashboardPage />} />
             <Route path="/groups" element={<GroupsPage />} />
+            <Route path="/previous-trips" element={<PreviousTripsPage />} />
             <Route path="/groups/new" element={<CreateGroupPage />} />
             <Route path="/groups/:groupId" element={<GroupDetailsPage />} />
             <Route path="/groups/:groupId/expenses" element={<GroupExpensesPage />} />
