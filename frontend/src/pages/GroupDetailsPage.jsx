@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
 import { useAuth } from '../context/AuthContext';
-import { formatCents } from '../utils/money';
+import { formatCents, toCents } from '../utils/money';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
 import { Badge } from '../components/ui/Badge';
@@ -31,6 +31,9 @@ export function GroupDetailsPage() {
   const [error, setError] = useState('');
   const [memberEmail, setMemberEmail] = useState('');
   const [memberBusy, setMemberBusy] = useState(false);
+  const [editingBudget, setEditingBudget] = useState(false);
+  const [budgetDraft, setBudgetDraft] = useState('');
+  const [savingBudget, setSavingBudget] = useState(false);
 
   const loadGroup = useCallback(async () => {
     setLoading(true);
@@ -81,6 +84,22 @@ export function GroupDetailsPage() {
       navigate('/groups');
     } catch (err) {
       setError(err.message || 'Could not delete group.');
+    }
+  };
+
+  const handleSaveGroupBudget = async (event) => {
+    event.preventDefault();
+    setSavingBudget(true);
+    setError('');
+    try {
+      const nextBudget = budgetDraft.trim() ? toCents(budgetDraft) : 0;
+      await trackbuddyApi.updateGroupBudget(groupId, nextBudget);
+      setEditingBudget(false);
+      await loadGroup();
+    } catch (err) {
+      setError(err.message || 'Could not update group budget.');
+    } finally {
+      setSavingBudget(false);
     }
   };
 
@@ -152,6 +171,94 @@ export function GroupDetailsPage() {
           icon={Users}
         />
       </div>
+
+      {/* Group Budget Pacing */}
+      <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-display text-base font-bold text-charcoal">
+              {group.budgetCents > 0 ? 'Group Budget' : 'Set a Group Budget'}
+            </h2>
+            {group.budgetCents > 0 ? (
+              <p className="mt-0.5 text-xs text-charcoal-muted">
+                Spent{' '}
+                <strong className="money-figure text-charcoal">
+                  {formatCents(group.totalSpendCents, currency)}
+                </strong>{' '}
+                of{' '}
+                <strong className="money-figure text-charcoal">
+                  {formatCents(group.budgetCents, currency)}
+                </strong>{' '}
+                ({Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%
+                used)
+              </p>
+            ) : (
+              <p className="mt-0.5 text-xs text-charcoal-muted">
+                Track shared trip or apartment expenses against a group cap.
+              </p>
+            )}
+          </div>
+
+          {!editingBudget ? (
+            <button
+              type="button"
+              onClick={() => {
+                setBudgetDraft(group.budgetCents > 0 ? (group.budgetCents / 100).toFixed(2) : '');
+                setEditingBudget(true);
+              }}
+              className="self-start rounded-xl border border-border-subtle bg-canvas px-3.5 py-2 text-xs font-semibold text-charcoal hover:bg-surface-muted sm:self-auto"
+            >
+              {group.budgetCents > 0 ? 'Update budget' : 'Set group budget'}
+            </button>
+          ) : (
+            <form onSubmit={handleSaveGroupBudget} className="flex flex-wrap items-center gap-2">
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                aria-label="Group budget amount"
+                value={budgetDraft}
+                onChange={(e) => setBudgetDraft(e.target.value)}
+                placeholder="e.g., 1500.00"
+                className="money-figure w-36 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-sm text-charcoal outline-none focus:border-brand"
+              />
+              <button
+                type="submit"
+                disabled={savingBudget}
+                className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+              >
+                {savingBudget ? 'Saving...' : 'Save'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingBudget(false)}
+                className="rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-charcoal-muted hover:bg-surface-muted"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
+        </div>
+
+        {group.budgetCents > 0 && (
+          <div className="mt-3">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  group.totalSpendCents > group.budgetCents
+                    ? 'bg-negative'
+                    : group.totalSpendCents / group.budgetCents >= 0.8
+                      ? 'bg-brand'
+                      : 'bg-positive'
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Member Balances & Management */}
