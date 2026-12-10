@@ -32,6 +32,7 @@ public:
       const std::string& name,
       const std::string& currency,
       Cents monthly_budget_cents) = 0;
+  virtual void update_password(UserId id, const std::string& password_hash) = 0;
   virtual void create_password_reset(UserId id, const std::string& token_hash) = 0;
 };
 
@@ -40,9 +41,11 @@ public:
   virtual ~IGroupRepository() = default;
   virtual GroupId create_group(const std::string &name, GroupCategory category,
                                UserId creator_id,
-                               const std::vector<UserId> &member_ids) = 0;
+                               const std::vector<UserId> &member_ids,
+                               Cents budget_cents = 0) = 0;
   virtual std::vector<Group> list_for_user(UserId user_id) = 0;
   virtual bool find_by_id(GroupId group_id, Group &out) = 0;
+  virtual void update_budget(GroupId group_id, Cents budget_cents) = 0;
   virtual void delete_group(GroupId group_id) = 0;
   virtual void add_member(GroupId group_id, UserId user_id,
                           const std::string &role = "member") = 0;
@@ -63,7 +66,7 @@ class ISettlementRepository {
 public:
   virtual ~ISettlementRepository() = default;
   virtual std::uint64_t record_settlement(const Settlement &settlement) = 0;
-  virtual bool find_by_id(std::uint64_t settlement_id, Settlement& out) = 0;
+  virtual bool find_by_id(std::uint64_t settlement_id, Settlement &out) = 0;
   virtual std::vector<Settlement> list_by_group(GroupId group_id) = 0;
   virtual std::vector<Settlement> list_for_user(UserId user_id) = 0;
   virtual void mark_settled(std::uint64_t settlement_id) = 0;
