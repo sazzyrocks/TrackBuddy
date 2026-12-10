@@ -34,6 +34,7 @@ class MySqlConnection {
 
   void connect(const DatabaseConfig& config);
   void connect_and_migrate(const DatabaseConfig& config, const std::string& schema_sql_path);
+  void ensure_connected();
   void close() noexcept;
   bool is_connected() const noexcept;
 
@@ -44,6 +45,8 @@ class MySqlConnection {
 
  private:
   MYSQL* conn_ = nullptr;
+  DatabaseConfig last_config_;
+  bool has_config_ = false;
 };
 
 /**
