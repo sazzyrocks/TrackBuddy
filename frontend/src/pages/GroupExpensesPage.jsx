@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, ReceiptText, Search } from 'lucide-react';
+import { ArrowLeft, Download, Plus, ReceiptText, Search } from 'lucide-react';
 import { trackbuddyApi } from '../api/trackbuddyApi';
 import { useAuth } from '../context/AuthContext';
 import { formatCents } from '../utils/money';
@@ -68,6 +68,30 @@ export function GroupExpensesPage() {
 
   if (loading) return <LoadingSkeleton rows={5} />;
 
+  const handleExportCsv = () => {
+    const csvCell = (val) => `"${String(val ?? '').replaceAll('"', '""')}"`;
+    const rows = [
+      ['Date', 'Title', 'Category', 'Paid By', 'Split Type', 'Total Amount', 'Your Impact'],
+      ...filtered.map((exp) => [
+        exp.date,
+        exp.title,
+        exp.category,
+        exp.paidByName,
+        exp.splitType,
+        (exp.amountCents / 100).toFixed(2),
+        (exp.yourDeltaCents / 100).toFixed(2),
+      ]),
+    ];
+    const csv = rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${groupName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-expenses.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -82,6 +106,16 @@ export function GroupExpensesPage() {
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Group
             </Link>
+            {filtered.length > 0 && (
+              <button
+                type="button"
+                onClick={handleExportCsv}
+                className="inline-flex items-center gap-2 rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Export CSV
+              </button>
+            )}
             <Link
               to={`/expenses/new?groupId=${groupId}`}
               className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
