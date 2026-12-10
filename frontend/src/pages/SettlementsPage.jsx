@@ -15,6 +15,7 @@ export function SettlementsPage() {
 
   const modalRef = useRef(null);
   const modalTitleId = useId();
+  const pointerDownOutsideRef = useRef(false);
 
   const [data, setData] = useState(null);
   const [groups, setGroups] = useState([]);
@@ -27,33 +28,64 @@ export function SettlementsPage() {
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [settlingKey, setSettlingKey] = useState('');
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [notice, setNotice] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [membersReloadKey, setMembersReloadKey] = useState(0);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [settleRes, groupsRes] = await Promise.all([
-        trackbuddyApi.getSettlements(),
-        trackbuddyApi.getGroups(),
-      ]);
-      setData(settleRes);
-      const loadedGroups = groupsRes.groups || [];
-      setGroups(loadedGroups);
-      if (loadedGroups.length > 0) {
-        setSelectedGroupId((prev) => prev || String(loadedGroups[0].id));
-      }
-    } catch (err) {
-      setError(err.message || 'Unable to load settlements.');
-    } finally {
-      setLoading(false);
+  const refreshData = useCallback(async () => {
+    const [settleRes, groupsRes] = await Promise.all([
+      trackbuddyApi.getSettlements(),
+      trackbuddyApi.getGroups(),
+    ]);
+    setData(settleRes);
+    const loadedGroups = groupsRes.groups || [];
+    setGroups(loadedGroups);
+    if (loadedGroups.length > 0) {
+      setSelectedGroupId((prev) =>
+        loadedGroups.some((g) => String(g.id) === String(prev))
+          ? prev
+          : String(loadedGroups[0].id)
+      );
+    } else {
+      setSelectedGroupId('');
     }
   }, []);
 
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let active = true;
+    Promise.all([trackbuddyApi.getSettlements(), trackbuddyApi.getGroups()])
+      .then(([settleRes, groupsRes]) => {
+        if (!active) return;
+        setData(settleRes);
+        const loadedGroups = groupsRes.groups || [];
+        setGroups(loadedGroups);
+        if (loadedGroups.length > 0) {
+          setSelectedGroupId((prev) =>
+            loadedGroups.some((g) => String(g.id) === String(prev))
+              ? prev
+              : String(loadedGroups[0].id)
+          );
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Unable to load settlements.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!selectedGroupId) return undefined;
@@ -64,28 +96,61 @@ export function SettlementsPage() {
         if (!active) return;
         const members = res.members || [];
         setGroupMembers(members);
-        if (members.length >= 1) setFromUserId(String(user?.id || members[0].id));
+        setModalError('');
+        if (members.length >= 1) {
+          const defaultFrom = members.find((m) => m.id === user?.id) || members[0];
+          setFromUserId(String(defaultFrom.id));
+        } else {
+          setFromUserId('');
+        }
         if (members.length >= 2) {
           const other = members.find((m) => m.id !== user?.id) || members[1];
           setToUserId(String(other.id));
+        } else {
+          setToUserId('');
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!active) return;
+        setGroupMembers([]);
+        setFromUserId('');
+        setToUserId('');
+        setModalError(err.message || 'Unable to load group members.');
+      });
     return () => {
       active = false;
     };
-  }, [selectedGroupId, user?.id]);
+  }, [selectedGroupId, user?.id, membersReloadKey]);
+
+  const isOutsideDialog = (event, dialogEl) => {
+    if (!dialogEl) return false;
+    const rect = dialogEl.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
+
+  const openRecordModal = () => {
+    setModalError('');
+    if (selectedGroupId && groupMembers.length === 0) {
+      setMembersReloadKey((k) => k + 1);
+    }
+    modalRef.current?.showModal();
+  };
 
   const handleRecord = async (event) => {
     event.preventDefault();
     const amountCents = toCents(amountInput);
     if (!selectedGroupId || !fromUserId || !toUserId || fromUserId === toUserId || amountCents <= 0) {
-      setError('Choose a group, two distinct members, and an amount greater than zero.');
+      setModalError('Choose a group, two distinct members, and an amount greater than zero.');
       return;
     }
 
     setSubmitting(true);
-    setError('');
+    setModalError('');
     setNotice('');
     try {
       const res = await trackbuddyApi.recordSettlement(selectedGroupId, {
@@ -101,15 +166,16 @@ export function SettlementsPage() {
       modalRef.current?.close();
       setAmountInput('');
       setNote('');
-      await loadData();
+      await refreshData();
     } catch (err) {
-      setError(err.message || 'Failed to record settlement.');
+      setModalError(err.message || 'Failed to record settlement.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSettleRecommendation = async (rec) => {
+  const handleSettleRecommendation = async (rec, key) => {
+    setSettlingKey(key);
     setError('');
     setNotice('');
     try {
@@ -123,13 +189,16 @@ export function SettlementsPage() {
       if (res?.groupArchived) {
         setNotice(`${rec.groupName} is fully settled and moved to Previous Trips.`);
       }
-      await loadData();
+      await refreshData();
     } catch (err) {
       setError(err.message || 'Failed to mark settlement.');
+    } finally {
+      setSettlingKey('');
     }
   };
 
-  const handleMarkPendingSettled = async (settlementId) => {
+  const handleMarkPendingSettled = async (settlementId, key) => {
+    setSettlingKey(key);
     setError('');
     setNotice('');
     try {
@@ -137,9 +206,11 @@ export function SettlementsPage() {
       if (res?.groupArchived) {
         setNotice('Group is now fully settled and moved to Previous Trips.');
       }
-      await loadData();
+      await refreshData();
     } catch (err) {
       setError(err.message || 'Failed to update settlement status.');
+    } finally {
+      setSettlingKey('');
     }
   };
 
@@ -157,7 +228,7 @@ export function SettlementsPage() {
           groups.length > 0 && (
             <button
               type="button"
-              onClick={() => modalRef.current?.showModal()}
+              onClick={openRecordModal}
               className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -167,7 +238,7 @@ export function SettlementsPage() {
         }
       />
 
-      <ErrorBanner message={error} onRetry={loadData} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       {notice && (
         <div
@@ -194,33 +265,38 @@ export function SettlementsPage() {
               />
             ) : (
               <ul className="space-y-3">
-                {recommended.map((rec, idx) => (
-                  <li
-                    key={`${rec.groupId}-${idx}`}
-                    className="rounded-xl border border-border-subtle bg-canvas p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <p className="text-sm font-semibold text-charcoal">
-                          {rec.fromName} → {rec.toName}
-                        </p>
-                        <Badge variant="brand" className="mt-1">
-                          {rec.groupName}
-                        </Badge>
-                      </div>
-                      <span className="money-figure text-sm font-bold text-charcoal">
-                        {formatCents(rec.amountCents, currency)}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleSettleRecommendation(rec)}
-                      className="mt-3 w-full rounded-xl bg-charcoal px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal/90"
+                {recommended.map((rec, idx) => {
+                  const recKey = `rec-${rec.groupId}-${idx}`;
+                  const isSettling = settlingKey === recKey;
+                  return (
+                    <li
+                      key={recKey}
+                      className="rounded-xl border border-border-subtle bg-canvas p-3.5"
                     >
-                      Mark as Settled
-                    </button>
-                  </li>
-                ))}
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="text-sm font-semibold text-charcoal">
+                            {rec.fromName} → {rec.toName}
+                          </p>
+                          <Badge variant="brand" className="mt-1">
+                            {rec.groupName}
+                          </Badge>
+                        </div>
+                        <span className="money-figure text-sm font-bold text-charcoal">
+                          {formatCents(rec.amountCents, currency)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(settlingKey)}
+                        onClick={() => handleSettleRecommendation(rec, recKey)}
+                        className="mt-3 w-full rounded-xl bg-charcoal px-3 py-2 text-xs font-semibold text-white hover:bg-charcoal/90 disabled:opacity-60"
+                      >
+                        {isSettling ? 'Settling...' : 'Mark as Settled'}
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -268,10 +344,11 @@ export function SettlementsPage() {
                       {item.status === 'PENDING' && (
                         <button
                           type="button"
-                          onClick={() => handleMarkPendingSettled(item.id)}
-                          className="rounded-lg border border-border-subtle px-2.5 py-1 text-xs font-semibold text-charcoal hover:bg-surface-muted"
+                          disabled={Boolean(settlingKey)}
+                          onClick={() => handleMarkPendingSettled(item.id, `item-${item.id}`)}
+                          className="rounded-lg border border-border-subtle px-2.5 py-1 text-xs font-semibold text-charcoal hover:bg-surface-muted disabled:opacity-60"
                         >
-                          Mark Settled
+                          {settlingKey === `item-${item.id}` ? 'Settling...' : 'Mark Settled'}
                         </button>
                       )}
                     </div>
@@ -286,12 +363,44 @@ export function SettlementsPage() {
       {/* Native <dialog> Record Settlement modal */}
       <dialog
         ref={modalRef}
+        closedby="any"
         aria-labelledby={modalTitleId}
+        onCancel={(e) => {
+          if (submitting) e.preventDefault();
+        }}
+        onClose={() => setModalError('')}
+        onPointerDown={(e) => {
+          pointerDownOutsideRef.current = isOutsideDialog(e, modalRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (
+            !submitting &&
+            !('closedBy' in HTMLDialogElement.prototype) &&
+            pointerDownOutsideRef.current &&
+            isOutsideDialog(e, modalRef.current)
+          ) {
+            modalRef.current?.close();
+          }
+          pointerDownOutsideRef.current = false;
+        }}
         className="m-auto w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
       >
-        <h1 id={modalTitleId} className="font-display text-lg font-bold text-charcoal">
+        <h2 id={modalTitleId} className="font-display text-lg font-bold text-charcoal">
           Record Settlement
-        </h1>
+        </h2>
+        <div className="mt-3">
+          <ErrorBanner
+            message={modalError}
+            onRetry={
+              groupMembers.length === 0 && selectedGroupId
+                ? () => {
+                    setModalError('');
+                    setMembersReloadKey((k) => k + 1);
+                  }
+                : undefined
+            }
+          />
+        </div>
         <form onSubmit={handleRecord} className="mt-4 space-y-4">
           <div>
             <label htmlFor="settle-group" className="block text-xs font-semibold text-charcoal">
@@ -300,7 +409,10 @@ export function SettlementsPage() {
             <select
               id="settle-group"
               value={selectedGroupId}
-              onChange={(e) => setSelectedGroupId(e.target.value)}
+              onChange={(e) => {
+                setModalError('');
+                setSelectedGroupId(e.target.value);
+              }}
               className="mt-1 w-full rounded-xl border border-border-subtle bg-canvas px-3 py-2 text-sm text-charcoal outline-none focus:border-brand"
             >
               {groups.map((g) => (
