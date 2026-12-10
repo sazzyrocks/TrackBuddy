@@ -20,6 +20,13 @@ export function GroupsPage() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -36,7 +43,7 @@ export function GroupsPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     return groups.filter((g) => {
@@ -73,7 +80,7 @@ export function GroupsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">
@@ -81,6 +88,7 @@ export function GroupsPage() {
             <button
               key={cat}
               type="button"
+              aria-pressed={category === cat}
               onClick={() => setCategory(cat)}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
                 category === cat
@@ -110,13 +118,26 @@ export function GroupsPage() {
       </div>
 
       {filtered.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          title="No matching groups"
-          description="Try another filter or create a new TrackBuddy group."
-          actionLabel="Create Group"
-          actionTo="/groups/new"
-        />
+        groups.length > 0 ? (
+          <EmptyState
+            icon={Users}
+            title="No matching groups"
+            description="No active groups match your current category or search filter."
+            actionLabel="Clear Filters"
+            onAction={() => {
+              setCategory('All');
+              setQuery('');
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={Users}
+            title="No active groups yet"
+            description="Create a new TrackBuddy group to start splitting shared expenses."
+            actionLabel="Create Group"
+            actionTo="/groups/new"
+          />
+        )
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((group) => {
