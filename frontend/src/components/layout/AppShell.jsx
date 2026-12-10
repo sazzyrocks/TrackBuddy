@@ -39,7 +39,7 @@ function SidebarContent({ onNavigate }) {
   };
 
   return (
-    <div className="flex h-full flex-col justify-between p-4">
+    <div className="flex min-h-full flex-col justify-between p-4">
       <div>
         <Link
           to="/"
@@ -90,11 +90,11 @@ function SidebarContent({ onNavigate }) {
         </nav>
       </div>
 
-      <div className="border-t border-border-subtle pt-4">
+      <div className="mt-4 border-t border-border-subtle pt-4">
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-charcoal-muted transition-colors hover:bg-negative-soft hover:text-negative"
+          className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-charcoal-muted transition-colors hover:bg-negative-soft hover:text-negative"
         >
           <LogOut className="h-4 w-4" aria-hidden="true" />
           <span>Sign out</span>
@@ -162,18 +162,27 @@ export function AppShell() {
         setNotifOpenAtPath(null);
       }
     };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setNotifOpenAtPath(null);
+      }
+    };
     document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [notifOpen]);
 
   const seenSet = new Set(seenIds);
   const unreadCount = notifications.filter((n) => !seenSet.has(n.id)).length;
 
   return (
-    <div className="flex min-h-svh bg-canvas text-charcoal">
+    <div className="flex min-h-dvh bg-canvas text-charcoal">
       {/* Desktop persistent sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-border-subtle bg-surface lg:block">
-        <div className="sticky top-0 h-svh">
+        <div className="sticky top-0 h-dvh overflow-y-auto">
           <SidebarContent />
         </div>
       </aside>
@@ -187,20 +196,24 @@ export function AppShell() {
         onClick={(e) => {
           if (e.target === drawerRef.current) closeDrawer();
         }}
-        className="m-0 h-full max-h-none w-72 max-w-[85vw] border-r border-border-subtle bg-surface p-0 shadow-xl"
+        className="m-0 h-dvh max-h-none w-72 max-w-[85vw] overflow-hidden border-r border-border-subtle bg-surface p-0 shadow-xl"
       >
-        <div className="flex items-center justify-end border-b border-border-subtle px-4 py-3">
-          <button
-            type="button"
-            autoFocus
-            onClick={closeDrawer}
-            aria-label="Close navigation menu"
-            className="rounded-lg p-1.5 text-charcoal-muted hover:bg-surface-muted hover:text-charcoal"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+        <div className="flex h-full flex-col">
+          <div className="flex shrink-0 items-center justify-end border-b border-border-subtle px-4 py-3">
+            <button
+              type="button"
+              autoFocus
+              onClick={closeDrawer}
+              aria-label="Close navigation menu"
+              className="cursor-pointer rounded-lg p-1.5 text-charcoal-muted hover:bg-surface-muted hover:text-charcoal"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <SidebarContent onNavigate={closeDrawer} />
+          </div>
         </div>
-        <SidebarContent onNavigate={closeDrawer} />
       </dialog>
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -245,7 +258,7 @@ export function AppShell() {
                 }
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
-                className="relative rounded-xl border border-border-subtle bg-surface p-2 text-charcoal-muted transition-colors hover:bg-surface-muted hover:text-charcoal"
+                className="relative cursor-pointer rounded-xl border border-border-subtle bg-surface p-2 text-charcoal-muted transition-colors hover:bg-surface-muted hover:text-charcoal"
               >
                 <Bell className="h-4 w-4" aria-hidden="true" />
                 {unreadCount > 0 && (
@@ -254,7 +267,7 @@ export function AppShell() {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-border-subtle bg-surface p-3 shadow-lg">
+                <div className="fixed inset-x-4 top-16 z-30 rounded-2xl border border-border-subtle bg-surface p-3 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-80 sm:max-w-[calc(100vw-2rem)]">
                   <div className="mb-2 flex items-center justify-between px-1">
                     <span className="text-xs font-semibold uppercase tracking-wider text-charcoal-soft">
                       Activity
