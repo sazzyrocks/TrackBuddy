@@ -17,12 +17,21 @@ export function ExpenseDetailsPage() {
 
   const confirmDialogRef = useRef(null);
   const confirmTitleId = useId();
+  const pointerDownOutsideRef = useRef(false);
 
   const [expense, setExpense] = useState(null);
   const [groupMembers, setGroupMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   useEffect(() => {
     let active = true;
@@ -42,17 +51,29 @@ export function ExpenseDetailsPage() {
     return () => {
       active = false;
     };
-  }, [expenseId]);
+  }, [expenseId, reloadKey]);
+
+  const isOutsideDialog = (event, dialogEl) => {
+    if (!dialogEl) return false;
+    const rect = dialogEl.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
 
   const handleDelete = async () => {
+    if (deleting) return;
     setDeleting(true);
+    setDeleteError('');
     try {
       await trackbuddyApi.deleteExpense(expenseId);
       confirmDialogRef.current?.close();
       navigate(expense?.groupId ? `/groups/${expense.groupId}` : '/');
     } catch (err) {
-      setError(err.message || 'Failed to delete expense.');
-      confirmDialogRef.current?.close();
+      setDeleteError(err.message || 'Failed to delete expense.');
     } finally {
       setDeleting(false);
     }
@@ -62,7 +83,7 @@ export function ExpenseDetailsPage() {
   if (!expense) {
     return (
       <div className="space-y-4">
-        <ErrorBanner message={error || 'Expense not found.'} />
+        <ErrorBanner message={error || 'Expense not found.'} onRetry={handleRetry} />
         <Link to="/" className="text-sm font-semibold text-brand">
           ← Back to Dashboard
         </Link>
@@ -95,7 +116,7 @@ export function ExpenseDetailsPage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <div className="rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-subtle pb-5">
@@ -171,7 +192,10 @@ export function ExpenseDetailsPage() {
           </Link>
           <button
             type="button"
-            onClick={() => confirmDialogRef.current?.showModal()}
+            onClick={() => {
+              setDeleteError('');
+              confirmDialogRef.current?.showModal();
+            }}
             className="inline-flex items-center gap-2 rounded-xl border border-negative/25 bg-negative-soft px-4 py-2 text-sm font-semibold text-negative hover:bg-negative/15"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -183,22 +207,45 @@ export function ExpenseDetailsPage() {
       {/* Native <dialog> delete confirmation */}
       <dialog
         ref={confirmDialogRef}
+        closedby="any"
         aria-labelledby={confirmTitleId}
+        onCancel={(e) => {
+          if (deleting) e.preventDefault();
+        }}
+        onClose={() => setDeleteError('')}
+        onPointerDown={(e) => {
+          pointerDownOutsideRef.current = isOutsideDialog(e, confirmDialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (
+            !deleting &&
+            !('closedBy' in HTMLDialogElement.prototype) &&
+            pointerDownOutsideRef.current &&
+            isOutsideDialog(e, confirmDialogRef.current)
+          ) {
+            confirmDialogRef.current?.close();
+          }
+          pointerDownOutsideRef.current = false;
+        }}
         className="m-auto w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
       >
-        <h1 id={confirmTitleId} className="font-display text-lg font-bold text-charcoal">
+        <h2 id={confirmTitleId} className="font-display text-lg font-bold text-charcoal">
           Delete this expense?
-        </h1>
+        </h2>
         <p className="mt-2 text-sm text-charcoal-muted">
           Removing <strong>{expense.title}</strong> will automatically recalculate all member
           balances in {expense.groupName}.
         </p>
+        <div className="mt-3">
+          <ErrorBanner message={deleteError} />
+        </div>
         <div className="mt-5 flex justify-end gap-3">
           <button
             type="button"
             autoFocus
+            disabled={deleting}
             onClick={() => confirmDialogRef.current?.close()}
-            className="rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted"
+            className="rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted disabled:opacity-60"
           >
             Cancel
           </button>
@@ -206,7 +253,7 @@ export function ExpenseDetailsPage() {
             type="button"
             disabled={deleting}
             onClick={handleDelete}
-            className="rounded-xl bg-negative px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+            className="rounded-xl bg-negative px-4 py-2 text-sm font-semibold text-white hover:bg-negative/90 disabled:opacity-60"
           >
             {deleting ? 'Deleting...' : 'Delete'}
           </button>
