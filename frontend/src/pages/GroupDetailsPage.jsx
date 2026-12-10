@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -28,11 +28,25 @@ export function GroupDetailsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
+  const deleteGroupDialogRef = useRef(null);
+  const deleteGroupTitleId = useId();
+  const deletePointerOutsideRef = useRef(false);
+
+  const removeMemberDialogRef = useRef(null);
+  const removeMemberTitleId = useId();
+  const removePointerOutsideRef = useRef(false);
+
   const [details, setDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [memberEmail, setMemberEmail] = useState('');
   const [memberBusy, setMemberBusy] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState(null);
+  const [removingMember, setRemovingMember] = useState(false);
+  const [removeMemberError, setRemoveMemberError] = useState('');
+  const [deletingGroup, setDeletingGroup] = useState(false);
+  const [deleteGroupError, setDeleteGroupError] = useState('');
   const [editingBudget, setEditingBudget] = useState(false);
   const [budgetDraft, setBudgetDraft] = useState('');
   const [savingBudget, setSavingBudget] = useState(false);
@@ -44,22 +58,45 @@ export function GroupDetailsPage() {
   const [directPaying, setDirectPaying] = useState(false);
   const [reopening, setReopening] = useState(false);
 
-  const loadGroup = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await trackbuddyApi.getGroupDetails(groupId);
-      setDetails(res);
-    } catch (err) {
-      setError(err.message || 'Could not load group details.');
-    } finally {
-      setLoading(false);
-    }
+  const refreshGroup = useCallback(async () => {
+    const res = await trackbuddyApi.getGroupDetails(groupId);
+    setDetails(res);
   }, [groupId]);
 
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
+
   useEffect(() => {
-    loadGroup();
-  }, [loadGroup]);
+    let active = true;
+    trackbuddyApi
+      .getGroupDetails(groupId)
+      .then((res) => {
+        if (active) setDetails(res);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Could not load group details.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [groupId, reloadKey]);
+
+  const isOutsideDialog = (event, dialogEl) => {
+    if (!dialogEl) return false;
+    const rect = dialogEl.getBoundingClientRect();
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
 
   const handleAddMember = async (event) => {
     event.preventDefault();
@@ -69,7 +106,7 @@ export function GroupDetailsPage() {
     try {
       await trackbuddyApi.addGroupMember(groupId, { email: memberEmail.trim() });
       setMemberEmail('');
-      await loadGroup();
+      await refreshGroup();
     } catch (err) {
       setError(err.message || 'Could not add member.');
     } finally {
@@ -77,22 +114,44 @@ export function GroupDetailsPage() {
     }
   };
 
-  const handleRemoveMember = async (targetUserId) => {
-    setError('');
+  const openRemoveMemberDialog = (member) => {
+    setRemoveMemberError('');
+    setMemberToRemove(member);
+    removeMemberDialogRef.current?.showModal();
+  };
+
+  const handleConfirmRemoveMember = async () => {
+    if (!memberToRemove || removingMember) return;
+    setRemovingMember(true);
+    setRemoveMemberError('');
     try {
-      await trackbuddyApi.removeGroupMember(groupId, targetUserId);
-      await loadGroup();
+      await trackbuddyApi.removeGroupMember(groupId, memberToRemove.userId);
+      removeMemberDialogRef.current?.close();
+      await refreshGroup();
     } catch (err) {
-      setError(err.message || 'Could not remove member.');
+      setRemoveMemberError(err.message || 'Could not remove member.');
+    } finally {
+      setRemovingMember(false);
     }
   };
 
-  const handleDeleteGroup = async () => {
+  const openDeleteGroupDialog = () => {
+    setDeleteGroupError('');
+    deleteGroupDialogRef.current?.showModal();
+  };
+
+  const handleConfirmDeleteGroup = async () => {
+    if (deletingGroup) return;
+    setDeletingGroup(true);
+    setDeleteGroupError('');
     try {
       await trackbuddyApi.deleteGroup(groupId);
+      deleteGroupDialogRef.current?.close();
       navigate('/groups');
     } catch (err) {
-      setError(err.message || 'Could not delete group.');
+      setDeleteGroupError(err.message || 'Could not delete group.');
+    } finally {
+      setDeletingGroup(false);
     }
   };
 
@@ -104,7 +163,7 @@ export function GroupDetailsPage() {
       const nextBudget = budgetDraft.trim() ? toCents(budgetDraft) : 0;
       await trackbuddyApi.updateGroupBudget(groupId, nextBudget);
       setEditingBudget(false);
-      await loadGroup();
+      await refreshGroup();
     } catch (err) {
       setError(err.message || 'Could not update group budget.');
     } finally {
@@ -130,7 +189,7 @@ export function GroupDetailsPage() {
           'All group balances are now settled! This group has moved from your Active Queue to Previous Trips.',
         );
       }
-      await loadGroup();
+      await refreshGroup();
     } catch (err) {
       setError(err.message || 'Could not record payment.');
     } finally {
@@ -163,7 +222,7 @@ export function GroupDetailsPage() {
           'All group balances are now settled! This group has moved from your Active Queue to Previous Trips.',
         );
       }
-      await loadGroup();
+      await refreshGroup();
     } catch (err) {
       setError(err.message || 'Could not record payment.');
     } finally {
@@ -177,7 +236,7 @@ export function GroupDetailsPage() {
     setArchiveNotice('');
     try {
       await trackbuddyApi.reopenGroup(groupId);
-      await loadGroup();
+      await refreshGroup();
     } catch (err) {
       setError(err.message || 'Could not reopen group.');
     } finally {
@@ -191,7 +250,7 @@ export function GroupDetailsPage() {
   if (!group) {
     return (
       <div className="space-y-4">
-        <ErrorBanner message={error || 'Group not found.'} />
+        <ErrorBanner message={error || 'Group not found.'} onRetry={handleRetry} />
         <Link to="/groups" className="text-sm font-semibold text-brand">
           ← Return to Groups
         </Link>
@@ -248,7 +307,7 @@ export function GroupDetailsPage() {
         }
       />
 
-      <ErrorBanner message={error} onRetry={loadGroup} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       {(archiveNotice || isSettled) && (
         <div
@@ -301,92 +360,96 @@ export function GroupDetailsPage() {
       </div>
 
       {/* Group Budget Pacing */}
-      <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-base font-bold text-charcoal">
-              {group.budgetCents > 0 ? 'Group Budget' : 'Set a Group Budget'}
-            </h2>
-            {group.budgetCents > 0 ? (
-              <p className="mt-0.5 text-xs text-charcoal-muted">
-                Spent{' '}
-                <strong className="money-figure text-charcoal">
-                  {formatCents(group.totalSpendCents, currency)}
-                </strong>{' '}
-                of{' '}
-                <strong className="money-figure text-charcoal">
-                  {formatCents(group.budgetCents, currency)}
-                </strong>{' '}
-                ({Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%
-                used)
-              </p>
-            ) : (
-              <p className="mt-0.5 text-xs text-charcoal-muted">
-                Track shared trip or apartment expenses against a group cap.
-              </p>
+      {(group.budgetCents > 0 || (!isSettled && isCreator)) && (
+        <section className="rounded-2xl border border-border-subtle bg-surface p-5 shadow-xs">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="font-display text-base font-bold text-charcoal">
+                {group.budgetCents > 0 ? 'Group Budget' : 'Set a Group Budget'}
+              </h2>
+              {group.budgetCents > 0 ? (
+                <p className="mt-0.5 text-xs text-charcoal-muted">
+                  Spent{' '}
+                  <strong className="money-figure text-charcoal">
+                    {formatCents(group.totalSpendCents, currency)}
+                  </strong>{' '}
+                  of{' '}
+                  <strong className="money-figure text-charcoal">
+                    {formatCents(group.budgetCents, currency)}
+                  </strong>{' '}
+                  ({Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%
+                  used)
+                </p>
+              ) : (
+                <p className="mt-0.5 text-xs text-charcoal-muted">
+                  Track shared trip or apartment expenses against a group cap.
+                </p>
+              )}
+            </div>
+
+            {!isSettled && isCreator && (
+              !editingBudget ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBudgetDraft(group.budgetCents > 0 ? (group.budgetCents / 100).toFixed(2) : '');
+                    setEditingBudget(true);
+                  }}
+                  className="self-start rounded-xl border border-border-subtle bg-canvas px-3.5 py-2 text-xs font-semibold text-charcoal hover:bg-surface-muted sm:self-auto"
+                >
+                  {group.budgetCents > 0 ? 'Update budget' : 'Set group budget'}
+                </button>
+              ) : (
+                <form onSubmit={handleSaveGroupBudget} className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    aria-label="Group budget amount"
+                    value={budgetDraft}
+                    onChange={(e) => setBudgetDraft(e.target.value)}
+                    placeholder="e.g., 1500.00"
+                    className="money-figure w-36 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-sm text-charcoal outline-none focus:border-brand"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingBudget}
+                    className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+                  >
+                    {savingBudget ? 'Saving...' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingBudget(false)}
+                    className="rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-charcoal-muted hover:bg-surface-muted"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              )
             )}
           </div>
 
-          {!editingBudget ? (
-            <button
-              type="button"
-              onClick={() => {
-                setBudgetDraft(group.budgetCents > 0 ? (group.budgetCents / 100).toFixed(2) : '');
-                setEditingBudget(true);
-              }}
-              className="self-start rounded-xl border border-border-subtle bg-canvas px-3.5 py-2 text-xs font-semibold text-charcoal hover:bg-surface-muted sm:self-auto"
-            >
-              {group.budgetCents > 0 ? 'Update budget' : 'Set group budget'}
-            </button>
-          ) : (
-            <form onSubmit={handleSaveGroupBudget} className="flex flex-wrap items-center gap-2">
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                aria-label="Group budget amount"
-                value={budgetDraft}
-                onChange={(e) => setBudgetDraft(e.target.value)}
-                placeholder="e.g., 1500.00"
-                className="money-figure w-36 rounded-xl border border-border-subtle bg-surface px-3 py-1.5 text-sm text-charcoal outline-none focus:border-brand"
-              />
-              <button
-                type="submit"
-                disabled={savingBudget}
-                className="rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
-              >
-                {savingBudget ? 'Saving...' : 'Save'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditingBudget(false)}
-                className="rounded-xl border border-border-subtle px-3 py-1.5 text-xs font-semibold text-charcoal-muted hover:bg-surface-muted"
-              >
-                Cancel
-              </button>
-            </form>
-          )}
-        </div>
-
-        {group.budgetCents > 0 && (
-          <div className="mt-3">
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
-              <div
-                className={`h-full rounded-full transition-all ${
-                  group.totalSpendCents > group.budgetCents
-                    ? 'bg-negative'
-                    : group.totalSpendCents / group.budgetCents >= 0.8
-                      ? 'bg-brand'
-                      : 'bg-positive'
-                }`}
-                style={{
-                  width: `${Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%`,
-                }}
-              />
+          {group.budgetCents > 0 && (
+            <div className="mt-3">
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-muted">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    group.totalSpendCents > group.budgetCents
+                      ? 'bg-negative'
+                      : group.totalSpendCents / group.budgetCents >= 0.8
+                        ? 'bg-brand'
+                        : 'bg-positive'
+                  }`}
+                  style={{
+                    width: `${Math.min(100, Math.round((group.totalSpendCents / group.budgetCents) * 100))}%`,
+                  }}
+                />
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Member Balances & Management */}
@@ -421,10 +484,12 @@ export function GroupDetailsPage() {
                     >
                       {formatCents(mb.netCents, currency, { showSign: true })}
                     </Badge>
-                    {!isSelf && members.length > 1 && memberInfo && (
+                    {!isSettled && !isSelf && mb.userId !== group.createdBy && members.length > 1 && memberInfo && (
                       <button
                         type="button"
-                        onClick={() => handleRemoveMember(mb.userId)}
+                        onClick={() =>
+                          openRemoveMemberDialog({ userId: mb.userId, userName: mb.userName })
+                        }
                         title={`Remove ${mb.userName}`}
                         aria-label={`Remove ${mb.userName}`}
                         className="rounded-lg p-1 text-charcoal-soft hover:bg-negative-soft hover:text-negative"
@@ -438,30 +503,32 @@ export function GroupDetailsPage() {
             })}
           </ul>
 
-          <form onSubmit={handleAddMember} className="border-t border-border-subtle pt-4">
-            <label htmlFor="add-member-email" className="block text-xs font-semibold text-charcoal">
-              Add Member by Email
-            </label>
-            <div className="mt-1.5 flex gap-2">
-              <input
-                id="add-member-email"
-                type="email"
-                required
-                value={memberEmail}
-                onChange={(e) => setMemberEmail(e.target.value)}
-                placeholder="friend@example.com"
-                className="flex-1 rounded-xl border border-border-subtle bg-canvas px-3 py-2 text-sm text-charcoal outline-none focus:border-brand"
-              />
-              <button
-                type="submit"
-                disabled={memberBusy}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal px-3.5 py-2 text-xs font-semibold text-white hover:bg-charcoal/90 disabled:opacity-60"
-              >
-                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                {memberBusy ? 'Adding...' : 'Add'}
-              </button>
-            </div>
-          </form>
+          {!isSettled && (
+            <form onSubmit={handleAddMember} className="border-t border-border-subtle pt-4">
+              <label htmlFor="add-member-email" className="block text-xs font-semibold text-charcoal">
+                Add Member by Email
+              </label>
+              <div className="mt-1.5 flex gap-2">
+                <input
+                  id="add-member-email"
+                  type="email"
+                  required
+                  value={memberEmail}
+                  onChange={(e) => setMemberEmail(e.target.value)}
+                  placeholder="friend@example.com"
+                  className="flex-1 rounded-xl border border-border-subtle bg-canvas px-3 py-2 text-sm text-charcoal outline-none focus:border-brand"
+                />
+                <button
+                  type="submit"
+                  disabled={memberBusy}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-charcoal px-3.5 py-2 text-xs font-semibold text-white hover:bg-charcoal/90 disabled:opacity-60"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {memberBusy ? 'Adding...' : 'Add'}
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="border-t border-border-subtle pt-4">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -620,9 +687,13 @@ export function GroupDetailsPage() {
             <EmptyState
               icon={ReceiptText}
               title="No expenses in this group yet"
-              description="Record a shared bill to start tracking splits and balances."
-              actionLabel="Add Expense"
-              actionTo={`/expenses/new?groupId=${group.id}`}
+              description={
+                isSettled
+                  ? 'This archived group has no recorded expenses.'
+                  : 'Record a shared bill to start tracking splits and balances.'
+              }
+              actionLabel={isSettled ? undefined : 'Add Expense'}
+              actionTo={isSettled ? undefined : `/expenses/new?groupId=${group.id}`}
             />
           ) : (
             <ul className="divide-y divide-border-subtle">
@@ -664,18 +735,135 @@ export function GroupDetailsPage() {
             </ul>
           )}
 
-          <div className="mt-6 flex justify-end border-t border-border-subtle pt-4">
-            <button
-              type="button"
-              onClick={handleDeleteGroup}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-negative/25 bg-negative-soft px-3 py-1.5 text-xs font-semibold text-negative hover:bg-negative/15"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Delete Group
-            </button>
-          </div>
+          {!isSettled && isCreator && (
+            <div className="mt-6 flex justify-end border-t border-border-subtle pt-4">
+              <button
+                type="button"
+                onClick={openDeleteGroupDialog}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-negative/25 bg-negative-soft px-3 py-1.5 text-xs font-semibold text-negative hover:bg-negative/15"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Delete Group
+              </button>
+            </div>
+          )}
         </section>
       </div>
+
+      {/* Native <dialog> Remove Member confirmation */}
+      <dialog
+        ref={removeMemberDialogRef}
+        closedby="any"
+        aria-labelledby={removeMemberTitleId}
+        onCancel={(e) => {
+          if (removingMember) e.preventDefault();
+        }}
+        onClose={() => {
+          setMemberToRemove(null);
+          setRemoveMemberError('');
+        }}
+        onPointerDown={(e) => {
+          removePointerOutsideRef.current = isOutsideDialog(e, removeMemberDialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (
+            !removingMember &&
+            !('closedBy' in HTMLDialogElement.prototype) &&
+            removePointerOutsideRef.current &&
+            isOutsideDialog(e, removeMemberDialogRef.current)
+          ) {
+            removeMemberDialogRef.current?.close();
+          }
+          removePointerOutsideRef.current = false;
+        }}
+        className="m-auto w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+      >
+        <h2 id={removeMemberTitleId} className="font-display text-lg font-bold text-charcoal">
+          Remove {memberToRemove?.userName || 'member'}?
+        </h2>
+        <p className="mt-2 text-sm text-charcoal-muted">
+          Members can only be removed once their balance in <strong>{group.name}</strong> is
+          settled.
+        </p>
+        <div className="mt-3">
+          <ErrorBanner message={removeMemberError} />
+        </div>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            autoFocus
+            disabled={removingMember}
+            onClick={() => removeMemberDialogRef.current?.close()}
+            className="rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={removingMember}
+            onClick={handleConfirmRemoveMember}
+            className="rounded-xl bg-negative px-4 py-2 text-sm font-semibold text-white hover:bg-negative/90 disabled:opacity-60"
+          >
+            {removingMember ? 'Removing...' : 'Remove Member'}
+          </button>
+        </div>
+      </dialog>
+
+      {/* Native <dialog> Delete Group confirmation */}
+      <dialog
+        ref={deleteGroupDialogRef}
+        closedby="any"
+        aria-labelledby={deleteGroupTitleId}
+        onCancel={(e) => {
+          if (deletingGroup) e.preventDefault();
+        }}
+        onClose={() => setDeleteGroupError('')}
+        onPointerDown={(e) => {
+          deletePointerOutsideRef.current = isOutsideDialog(e, deleteGroupDialogRef.current);
+        }}
+        onPointerUp={(e) => {
+          if (
+            !deletingGroup &&
+            !('closedBy' in HTMLDialogElement.prototype) &&
+            deletePointerOutsideRef.current &&
+            isOutsideDialog(e, deleteGroupDialogRef.current)
+          ) {
+            deleteGroupDialogRef.current?.close();
+          }
+          deletePointerOutsideRef.current = false;
+        }}
+        className="m-auto w-full max-w-md rounded-2xl border border-border-subtle bg-surface p-6 shadow-xl"
+      >
+        <h2 id={deleteGroupTitleId} className="font-display text-lg font-bold text-charcoal">
+          Delete {group.name}?
+        </h2>
+        <p className="mt-2 text-sm text-charcoal-muted">
+          This permanently removes <strong>{group.name}</strong>, all of its recorded expenses, and
+          its settlement history. This action cannot be undone.
+        </p>
+        <div className="mt-3">
+          <ErrorBanner message={deleteGroupError} />
+        </div>
+        <div className="mt-5 flex justify-end gap-3">
+          <button
+            type="button"
+            autoFocus
+            disabled={deletingGroup}
+            onClick={() => deleteGroupDialogRef.current?.close()}
+            className="rounded-xl border border-border-subtle bg-surface px-4 py-2 text-sm font-semibold text-charcoal hover:bg-surface-muted disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={deletingGroup}
+            onClick={handleConfirmDeleteGroup}
+            className="rounded-xl bg-negative px-4 py-2 text-sm font-semibold text-white hover:bg-negative/90 disabled:opacity-60"
+          >
+            {deletingGroup ? 'Deleting...' : 'Delete Group'}
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }
