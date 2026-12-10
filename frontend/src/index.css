@@ -2,27 +2,27 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  --font-display: "Outfit", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #fafaf9;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f4f4f5;
-  --color-border-subtle: #e4e4e7;
+  --color-canvas: #F3F1EA;
+  --color-surface: #FCFBF8;
+  --color-surface-muted: #E7E3D8;
+  --color-border-subtle: #D8D2C5;
 
-  --color-charcoal: #18181b;
-  --color-charcoal-muted: #52525b;
-  --color-charcoal-soft: #71717a;
+  --color-charcoal: #13211C;
+  --color-charcoal-muted: #475750;
+  --color-charcoal-soft: #6C7B74;
 
-  --color-brand: #f97316;
-  --color-brand-hover: #ea580c;
-  --color-brand-soft: #fff7ed;
-  --color-brand-border: #fed7aa;
+  --color-brand: #0E6E52;
+  --color-brand-hover: #0A533E;
+  --color-brand-soft: #E4F2EC;
+  --color-brand-border: #B3D7C9;
 
-  --color-positive: #15803d;
-  --color-positive-soft: #f0fdf4;
-  --color-negative: #dc2626;
-  --color-negative-soft: #fef2f2;
+  --color-positive: #157347;
+  --color-positive-soft: #E6F4EC;
+  --color-negative: #B9382C;
+  --color-negative-soft: #FBECE9;
 }
 
 :root {
@@ -44,6 +44,7 @@ body {
 h1, h2, h3, .font-display {
   font-family: var(--font-display);
   letter-spacing: -0.02em;
+  text-wrap: balance;
 }
 
 .money-figure {
@@ -57,7 +58,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgb(24 24 27 / 0.45);
+  background: rgb(19 33 28 / 0.45);
   backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
