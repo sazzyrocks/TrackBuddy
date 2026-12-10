@@ -96,6 +96,16 @@ SettlementStatus string_to_settlement_status(const char *raw) {
   return SettlementStatus::Settled;
 }
 
+std::string group_status_to_string(GroupStatus st) {
+  return st == GroupStatus::Settled ? "SETTLED" : "ACTIVE";
+}
+
+GroupStatus string_to_group_status(const char *raw) {
+  if (raw && std::string(raw) == "SETTLED")
+    return GroupStatus::Settled;
+  return GroupStatus::Active;
+}
+
 std::uint64_t parse_u64(const char *raw) {
   return raw ? std::strtoull(raw, nullptr, 10) : 0;
 }
@@ -289,7 +299,8 @@ void MySqlUserRepository::create_password_reset(UserId id,
   stmt.execute();
 }
 
-void MySqlUserRepository::update_password(UserId id, const std::string &password_hash) {
+void MySqlUserRepository::update_password(UserId id,
+                                          const std::string &password_hash) {
   MySqlStatement stmt(conn_, "UPDATE users SET password_hash = ? WHERE id = ?");
   stmt.bind_string(password_hash);
   stmt.bind_uint64(id);
@@ -303,13 +314,14 @@ GroupId
 MySqlGroupRepository::create_group(const std::string &name,
                                    GroupCategory category, UserId creator_id,
                                    const std::vector<UserId> &member_ids,
-                                   Cents budget_cents) {
+                                   Cents budget_cents,
+                                   SplitType default_split_type) {
   TransactionGuard tx(conn_);
 
   MySqlStatement group_stmt(
       conn_,
-      "INSERT INTO expense_groups (name, category, created_by, budget_cents) "
-      "VALUES (?, ?, ?, ?)");
+      "INSERT INTO expense_groups (name, category, created_by, budget_cents, default_split_type) "
+      "VALUES (?, ?, ?, ?, ?)");
   group_stmt.bind_string(name);
   group_stmt.bind_string(category_to_string(category));
   group_stmt.bind_uint64(creator_id);
@@ -318,6 +330,7 @@ MySqlGroupRepository::create_group(const std::string &name,
   } else {
     group_stmt.bind_null();
   }
+  group_stmt.bind_string(split_type_to_string(default_split_type));
   group_stmt.execute();
   const GroupId group_id = group_stmt.insert_id();
 
@@ -347,7 +360,8 @@ MySqlGroupRepository::create_group(const std::string &name,
 
 std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
   const std::string sql =
-      "SELECT g.id, g.name, g.category, g.created_by, g.budget_cents "
+      "SELECT g.id, g.name, g.category, g.created_by, g.budget_cents, "
+      "g.status, g.default_split_type, DATE_FORMAT(g.settled_at, '%Y-%m-%d %H:%i') "
       "FROM expense_groups g "
       "INNER JOIN group_members gm ON gm.group_id = g.id "
       "WHERE gm.user_id = " +
@@ -363,6 +377,9 @@ std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
     g.category = string_to_category(row[2]);
     g.created_by = parse_u64(row[3]);
     g.budget_cents = row[4] ? parse_i64(row[4]) : 0;
+    g.status = string_to_group_status(row[5]);
+    g.default_split_type = string_to_split_type(row[6]);
+    g.settled_at = row[7] ? row[7] : "";
     groups.push_back(g);
   }
 
@@ -374,7 +391,9 @@ std::vector<Group> MySqlGroupRepository::list_for_user(UserId user_id) {
 
 bool MySqlGroupRepository::find_by_id(GroupId group_id, Group &out) {
   const std::string sql =
-      "SELECT id, name, category, created_by, budget_cents FROM expense_groups WHERE id = " +
+      "SELECT id, name, category, created_by, budget_cents, status, "
+      "default_split_type, DATE_FORMAT(settled_at, '%Y-%m-%d %H:%i') "
+      "FROM expense_groups WHERE id = " +
       std::to_string(group_id) + " LIMIT 1";
   ResultPtr res = query_result(conn_, sql);
   MYSQL_ROW row = res ? mysql_fetch_row(res.get()) : nullptr;
@@ -386,12 +405,16 @@ bool MySqlGroupRepository::find_by_id(GroupId group_id, Group &out) {
   out.category = string_to_category(row[2]);
   out.created_by = parse_u64(row[3]);
   out.budget_cents = row[4] ? parse_i64(row[4]) : 0;
+  out.status = string_to_group_status(row[5]);
+  out.default_split_type = string_to_split_type(row[6]);
+  out.settled_at = row[7] ? row[7] : "";
   out.member_ids = fetch_group_members(conn_, out.id);
   return true;
 }
 
 void MySqlGroupRepository::update_budget(GroupId group_id, Cents budget_cents) {
-  MySqlStatement stmt(conn_, "UPDATE expense_groups SET budget_cents = ? WHERE id = ?");
+  MySqlStatement stmt(
+      conn_, "UPDATE expense_groups SET budget_cents = ? WHERE id = ?");
   if (budget_cents > 0) {
     stmt.bind_int64(budget_cents);
   } else {
@@ -399,6 +422,22 @@ void MySqlGroupRepository::update_budget(GroupId group_id, Cents budget_cents) {
   }
   stmt.bind_uint64(group_id);
   stmt.execute();
+}
+
+void MySqlGroupRepository::update_status(GroupId group_id, GroupStatus status) {
+  if (status == GroupStatus::Settled) {
+    MySqlStatement stmt(
+        conn_,
+        "UPDATE expense_groups SET status = 'SETTLED', settled_at = CURRENT_TIMESTAMP WHERE id = ?");
+    stmt.bind_uint64(group_id);
+    stmt.execute();
+  } else {
+    MySqlStatement stmt(
+        conn_,
+        "UPDATE expense_groups SET status = 'ACTIVE', settled_at = NULL WHERE id = ?");
+    stmt.bind_uint64(group_id);
+    stmt.execute();
+  }
 }
 
 void MySqlGroupRepository::delete_group(GroupId group_id) {
