@@ -40,15 +40,15 @@ export function SettlementsPage() {
       setData(settleRes);
       const loadedGroups = groupsRes.groups || [];
       setGroups(loadedGroups);
-      if (loadedGroups.length > 0 && !selectedGroupId) {
-        setSelectedGroupId(String(loadedGroups[0].id));
+      if (loadedGroups.length > 0) {
+        setSelectedGroupId((prev) => prev || String(loadedGroups[0].id));
       }
     } catch (err) {
       setError(err.message || 'Unable to load settlements.');
     } finally {
       setLoading(false);
     }
-  }, [selectedGroupId]);
+  }, []);
 
   useEffect(() => {
     loadData();
