@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <ctime>
 #include <stdexcept>
 #include <string>
@@ -169,6 +170,81 @@ bool is_member_of_group(const Group &g, UserId uid) {
          g.member_ids.end();
 }
 
+std::string normalize_email(const std::string &raw) {
+  std::size_t start = 0;
+  while (start < raw.size() && std::isspace(static_cast<unsigned char>(raw[start]))) {
+    ++start;
+  }
+  std::size_t end = raw.size();
+  while (end > start && std::isspace(static_cast<unsigned char>(raw[end - 1]))) {
+    --end;
+  }
+  std::string out = raw.substr(start, end - start);
+  for (char &ch : out) {
+    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  }
+  return out;
+}
+
+bool validate_expense_members(const Group &group, UserId paid_by,
+                              const std::vector<SplitShare> &splits,
+                              std::string &out_error) {
+  if (!is_member_of_group(group, paid_by)) {
+    out_error = "Payer must be a member of this group.";
+    return false;
+  }
+  for (const auto &s : splits) {
+    if (!is_member_of_group(group, s.user_id)) {
+      out_error = "All split participants must be members of this group.";
+      return false;
+    }
+  }
+  return true;
+}
+
+std::size_t count_raw_pairwise_debts(const std::vector<Expense> &expenses) {
+  std::unordered_map<std::uint64_t, Cents> pair_net;
+  for (const auto &e : expenses) {
+    for (const auto &s : e.splits) {
+      if (s.user_id == e.paid_by || s.share_cents <= 0)
+        continue;
+      const UserId lo = std::min(s.user_id, e.paid_by);
+      const UserId hi = std::max(s.user_id, e.paid_by);
+      const std::uint64_t key = (lo << 32) ^ hi;
+      pair_net[key] += (s.user_id == lo ? s.share_cents : -s.share_cents);
+    }
+  }
+  std::size_t active = 0;
+  for (const auto &kv : pair_net) {
+    if (kv.second != 0)
+      ++active;
+  }
+  return active;
+}
+
+std::string cutoff_date_for_range(const std::string &range) {
+  int months_back = 0;
+  if (range == "3m") months_back = 3;
+  else if (range == "6m") months_back = 6;
+  else if (range == "1y") months_back = 12;
+  else return "";
+
+  const std::time_t now_t = std::time(nullptr);
+  std::tm tm_val{};
+  if (const std::tm *local = std::localtime(&now_t)) {
+    tm_val = *local;
+  }
+  int year = tm_val.tm_year + 1900;
+  int month = tm_val.tm_mon + 1 - (months_back - 1);
+  while (month <= 0) {
+    month += 12;
+    year -= 1;
+  }
+  char buf[16] = {0};
+  std::snprintf(buf, sizeof(buf), "%04d-%02d-01", year, month);
+  return std::string(buf);
+}
+
 std::vector<SplitParticipantInput>
 parse_split_inputs(const nlohmann::json &arr) {
   std::vector<SplitParticipantInput> inputs;
@@ -216,7 +292,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
     try {
       const auto body = nlohmann::json::parse(req.body);
       const std::string name = body.at("name").get<std::string>();
-      const std::string email = body.at("email").get<std::string>();
+      const std::string email = normalize_email(body.at("email").get<std::string>());
       const std::string password = body.at("password").get<std::string>();
       const std::string currency =
           body.value("defaultCurrency", std::string("USD"));
@@ -261,7 +337,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                                              httplib::Response &res) {
     try {
       const auto body = nlohmann::json::parse(req.body);
-      const std::string email = body.at("email").get<std::string>();
+      const std::string email = normalize_email(body.at("email").get<std::string>());
       const std::string password = body.at("password").get<std::string>();
 
       std::lock_guard<std::mutex> lock(db_mutex);
@@ -364,6 +440,46 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                  }
                });
 
+  server.Patch(
+      "/api/users/me/password",
+      [&db_conn, &db_mutex, cors, secret](const httplib::Request &req,
+                                          httplib::Response &res) {
+        UserId uid = 0;
+        if (!require_auth(req, res, secret, cors, uid))
+          return;
+
+        try {
+          const auto body = nlohmann::json::parse(req.body);
+          const std::string current_pw =
+              body.at("currentPassword").get<std::string>();
+          const std::string new_pw = body.at("newPassword").get<std::string>();
+          if (new_pw.size() < 8) {
+            send_error(res, 400, "New password must be at least 8 characters.",
+                       cors);
+            return;
+          }
+
+          std::lock_guard<std::mutex> lock(db_mutex);
+          storage::MySqlUserRepository users(db_conn);
+          User user;
+          if (!users.find_by_id(uid, user)) {
+            send_error(res, 404, "User not found.", cors);
+            return;
+          }
+          storage::UserRecord rec;
+          if (!users.find_by_email(user.email, rec) ||
+              !AuthService::verify_password(current_pw, rec.password_hash)) {
+            send_error(res, 401, "Current password is incorrect.", cors);
+            return;
+          }
+
+          users.update_password(uid, AuthService::hash_password(new_pw));
+          send_json(res, 200, {{"updated", true}}, cors);
+        } catch (const std::exception &ex) {
+          send_error(res, 400, ex.what(), cors);
+        }
+      });
+
   server.Get("/api/users", [&db_conn, &db_mutex, cors,
                             secret](const httplib::Request &req,
                                     httplib::Response &res) {
@@ -449,6 +565,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
           {"id", g.id},
           {"name", g.name},
           {"category", category_to_string(g.category)},
+          {"budgetCents", g.budget_cents},
           {"memberIds", g.member_ids},
           {"totalSpendCents", total_spend},
           {"yourNetCents", your_net},
@@ -477,15 +594,21 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
           body.value("memberIds", std::vector<UserId>{});
       const auto member_emails =
           body.value("memberEmails", std::vector<std::string>{});
+      const Cents budget_cents = body.value("budgetCents", Cents{0});
 
       if (name.empty()) {
         send_error(res, 400, "Group name is required.", cors);
         return;
       }
+      if (budget_cents < 0) {
+        send_error(res, 400, "Group budget cannot be negative.", cors);
+        return;
+      }
 
       std::lock_guard<std::mutex> lock(db_mutex);
       storage::MySqlUserRepository users_repo(db_conn);
-      for (const auto &email : member_emails) {
+      for (const auto &raw_email : member_emails) {
+        const std::string email = normalize_email(raw_email);
         storage::UserRecord rec;
         if (users_repo.find_by_email(email, rec)) {
           member_ids.push_back(rec.user.id);
@@ -497,8 +620,8 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
       }
 
       storage::MySqlGroupRepository groups_repo(db_conn);
-      const GroupId gid =
-          groups_repo.create_group(name, category, uid, member_ids);
+      const GroupId gid = groups_repo.create_group(name, category, uid,
+                                                   member_ids, budget_cents);
       Group created;
       groups_repo.find_by_id(gid, created);
       send_json(res, 201,
@@ -506,6 +629,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                   {{"id", created.id},
                    {"name", created.name},
                    {"category", category_to_string(created.category)},
+                   {"budgetCents", created.budget_cents},
                    {"memberIds", created.member_ids}}}},
                 cors);
     } catch (const std::exception &ex) {
@@ -598,6 +722,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                 {{"id", group.id},
                  {"name", group.name},
                  {"category", category_to_string(group.category)},
+                 {"budgetCents", group.budget_cents},
                  {"createdBy", group.created_by},
                  {"totalSpendCents", total_spend},
                  {"yourNetCents", your_net},
@@ -607,6 +732,43 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                {"simplifiedTransfers", transfers_json},
                {"expenses", expenses_json}},
               cors);
+  });
+
+  server.Patch(R"(/api/groups/(\d+))", [&db_conn, &db_mutex, cors,
+                                        secret](const httplib::Request &req,
+                                                httplib::Response &res) {
+    UserId uid = 0;
+    if (!require_auth(req, res, secret, cors, uid))
+      return;
+
+    GroupId gid = 0;
+    if (!parse_u64_param(req.matches[1], gid)) {
+      send_error(res, 400, "Invalid group id.", cors);
+      return;
+    }
+
+    try {
+      const auto body = nlohmann::json::parse(req.body);
+      const Cents budget_cents = body.value("budgetCents", Cents{0});
+      if (budget_cents < 0) {
+        send_error(res, 400, "Group budget cannot be negative.", cors);
+        return;
+      }
+
+      std::lock_guard<std::mutex> lock(db_mutex);
+      storage::MySqlGroupRepository groups_repo(db_conn);
+      Group group;
+      if (!groups_repo.find_by_id(gid, group) ||
+          !is_member_of_group(group, uid)) {
+        send_error(res, 403, "Group access denied.", cors);
+        return;
+      }
+
+      groups_repo.update_budget(gid, budget_cents);
+      send_json(res, 200, {{"budgetCents", budget_cents}}, cors);
+    } catch (const std::exception &ex) {
+      send_error(res, 400, ex.what(), cors);
+    }
   });
 
   server.Delete(R"(/api/groups/(\d+))", [&db_conn, &db_mutex, cors,
@@ -766,6 +928,12 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
         return;
       }
 
+      std::string member_err;
+      if (!validate_expense_members(group, exp.paid_by, exp.splits, member_err)) {
+        send_error(res, 400, member_err, cors);
+        return;
+      }
+
       storage::MySqlExpenseRepository expenses_repo(db_conn);
       storage::MySqlUserRepository users_repo(db_conn);
       exp.id = expenses_repo.create_expense(exp);
@@ -905,6 +1073,12 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
             SplitCalculator::compute(exp.amount_cents, exp.split_type, inputs);
       }
 
+      std::string member_err;
+      if (!validate_expense_members(group, exp.paid_by, exp.splits, member_err)) {
+        send_error(res, 400, member_err, cors);
+        return;
+      }
+
       expenses_repo.update_expense(exp);
       const auto users_map = build_user_map(users_repo, group.member_ids);
       send_json(res, 200,
@@ -972,6 +1146,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
 
     Cents total_receivable = 0;
     Cents total_payable = 0;
+    std::size_t raw_pairwise_count = 0;
     nlohmann::json simplified_all = nlohmann::json::array();
     nlohmann::json groups_balances = nlohmann::json::array();
 
@@ -981,6 +1156,9 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
       const auto balances =
           BalanceEngine::calculate_group_balances(g.member_ids, exps, sets);
       const auto transfers = DebtSimplifier::simplify(balances);
+      if (!transfers.empty()) {
+        raw_pairwise_count += count_raw_pairwise_debts(exps);
+      }
 
       nlohmann::json member_json = nlohmann::json::array();
       for (const auto &b : balances) {
@@ -1023,7 +1201,9 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
               {{"summary",
                 {{"owedToYouCents", total_receivable},
                  {"youOweCents", total_payable},
-                 {"netBalanceCents", total_receivable - total_payable}}},
+                 {"netBalanceCents", total_receivable - total_payable},
+                 {"rawPairwiseCount", raw_pairwise_count},
+                 {"simplifiedCount", simplified_all.size()}}},
                {"simplifiedTransfers", simplified_all},
                {"groupBalances", groups_balances}},
               cors);
@@ -1241,6 +1421,13 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
                     send_error(res, 403, "Group access denied.", cors);
                     return;
                   }
+                  if (!is_member_of_group(group, st.from_user_id) ||
+                      !is_member_of_group(group, st.to_user_id)) {
+                    send_error(res, 400,
+                               "Both settlement users must belong to this group.",
+                               cors);
+                    return;
+                  }
 
                   storage::MySqlSettlementRepository settlements_repo(db_conn);
                   st.id = settlements_repo.record_settlement(st);
@@ -1346,6 +1533,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
           {"id", g.id},
           {"name", g.name},
           {"category", category_to_string(g.category)},
+          {"budgetCents", g.budget_cents},
           {"memberIds", g.member_ids},
           {"totalSpendCents", group_total},
           {"yourNetCents", your_net},
@@ -1429,12 +1617,113 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
               cors);
   });
 
+  server.Get("/api/notifications", [&db_conn, &db_mutex, cors,
+                                    secret](const httplib::Request &req,
+                                            httplib::Response &res) {
+    UserId uid = 0;
+    if (!require_auth(req, res, secret, cors, uid))
+      return;
+
+    std::lock_guard<std::mutex> lock(db_mutex);
+    storage::MySqlGroupRepository groups_repo(db_conn);
+    storage::MySqlExpenseRepository expenses_repo(db_conn);
+    storage::MySqlSettlementRepository settlements_repo(db_conn);
+    storage::MySqlUserRepository users_repo(db_conn);
+
+    const auto groups = groups_repo.list_for_user(uid);
+    const auto settlements = settlements_repo.list_for_user(uid);
+
+    std::unordered_map<GroupId, std::string> group_names;
+    std::vector<UserId> all_uids = {uid};
+    for (const auto &g : groups) {
+      group_names[g.id] = g.name;
+      all_uids.insert(all_uids.end(), g.member_ids.begin(), g.member_ids.end());
+    }
+    for (const auto &s : settlements) {
+      all_uids.push_back(s.from_user_id);
+      all_uids.push_back(s.to_user_id);
+    }
+    const auto users_map = build_user_map(users_repo, all_uids);
+
+    struct NotifItem {
+      std::string id;
+      std::string type;
+      std::string text;
+      std::string date;
+      std::string link;
+      std::uint64_t sort_id;
+    };
+    std::vector<NotifItem> items;
+
+    for (const auto &g : groups) {
+      for (const auto &e : expenses_repo.list_by_group(g.id)) {
+        const std::string actor = lookup_name(users_map, e.paid_by);
+        items.push_back({
+            "exp-" + std::to_string(e.id),
+            "expense",
+            actor + " recorded \"" + e.title + "\" in " + g.name,
+            e.expense_date,
+            "/expenses/" + std::to_string(e.id),
+            e.id,
+        });
+      }
+    }
+
+    for (const auto &s : settlements) {
+      const std::string from_name = lookup_name(users_map, s.from_user_id);
+      const std::string to_name = lookup_name(users_map, s.to_user_id);
+      const std::string gname =
+          group_names.count(s.group_id) ? group_names[s.group_id] : "group";
+      items.push_back({
+          "stl-" + std::to_string(s.id),
+          "settlement",
+          from_name + " settled with " + to_name + " in " + gname,
+          s.created_at,
+          "/settlements",
+          s.id,
+      });
+    }
+
+    std::sort(items.begin(), items.end(),
+              [](const NotifItem &a, const NotifItem &b) {
+                if (a.date != b.date)
+                  return a.date > b.date;
+                return a.sort_id > b.sort_id;
+              });
+
+    nlohmann::json arr = nlohmann::json::array();
+    const std::size_t limit = std::min<std::size_t>(items.size(), 12);
+    for (std::size_t i = 0; i < limit; ++i) {
+      arr.push_back({
+          {"id", items[i].id},
+          {"type", items[i].type},
+          {"text", items[i].text},
+          {"date", items[i].date},
+          {"link", items[i].link},
+      });
+    }
+    send_json(res, 200, {{"notifications", arr}}, cors);
+  });
+
   server.Get("/api/analytics", [&db_conn, &db_mutex, cors,
                                 secret](const httplib::Request &req,
                                         httplib::Response &res) {
     UserId uid = 0;
     if (!require_auth(req, res, secret, cors, uid))
       return;
+
+    GroupId filter_group_id = 0;
+    if (req.has_param("groupId")) {
+      const std::string raw_gid = req.get_param_value("groupId");
+      if (!raw_gid.empty() && raw_gid != "all" &&
+          !parse_u64_param(raw_gid, filter_group_id)) {
+        send_error(res, 400, "Invalid groupId filter.", cors);
+        return;
+      }
+    }
+    const std::string range =
+        req.has_param("range") ? req.get_param_value("range") : "all";
+    const std::string cutoff_date = cutoff_date_for_range(range);
 
     std::lock_guard<std::mutex> lock(db_mutex);
     storage::MySqlGroupRepository groups_repo(db_conn);
@@ -1445,11 +1734,18 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
     std::vector<Expense> all_expenses;
     std::vector<UserId> all_uids = {uid};
     std::unordered_map<GroupId, std::string> group_names;
+    nlohmann::json available_groups = nlohmann::json::array();
     for (const auto &g : groups) {
       group_names[g.id] = g.name;
+      available_groups.push_back({{"id", g.id}, {"name", g.name}});
+      if (filter_group_id != 0 && g.id != filter_group_id)
+        continue;
       all_uids.insert(all_uids.end(), g.member_ids.begin(), g.member_ids.end());
-      const auto exps = expenses_repo.list_by_group(g.id);
-      all_expenses.insert(all_expenses.end(), exps.begin(), exps.end());
+      for (const auto &e : expenses_repo.list_by_group(g.id)) {
+        if (!cutoff_date.empty() && e.expense_date < cutoff_date)
+          continue;
+        all_expenses.push_back(e);
+      }
     }
     const auto users_map = build_user_map(users_repo, all_uids);
 
@@ -1500,6 +1796,7 @@ void register_routes(httplib::Server &server, storage::MySqlConnection &db_conn,
     send_json(res, 200,
               {{"grandTotalCents", report.grand_total_cents},
                {"viewerTotalShareCents", report.viewer_total_share_cents},
+               {"groups", available_groups},
                {"monthly", monthly},
                {"byCategory", cats},
                {"byMember", members},
