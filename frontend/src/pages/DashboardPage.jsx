@@ -144,7 +144,9 @@ export function DashboardPage() {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-charcoal">Monthly Spending</h2>
-              <p className="text-xs text-charcoal-muted">Group total vs. your personal share (USD)</p>
+              <p className="text-xs text-charcoal-muted">
+                Group total vs. your personal share ({currency})
+              </p>
             </div>
             <Link
               to="/analytics"
@@ -169,8 +171,8 @@ export function DashboardPage() {
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="total" name="Group Total ($)" fill="#fed7aa" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="yourShare" name="Your Share ($)" fill="#f97316" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="total" name={`Group Total (${currency})`} fill="#fed7aa" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="yourShare" name={`Your Share (${currency})`} fill="#f97316" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -216,9 +218,8 @@ export function DashboardPage() {
                         <p className="mt-0.5 text-xs text-charcoal-muted">{item.reason}</p>
                       </div>
                       <span
-                        className={`money-figure shrink-0 text-sm font-bold ${
-                          youReceive ? 'text-positive' : 'text-negative'
-                        }`}
+                        className={`money-figure shrink-0 text-sm font-bold ${youReceive ? 'text-positive' : 'text-negative'
+                          }`}
                       >
                         {formatCents(item.amountCents)}
                       </span>
@@ -314,15 +315,15 @@ export function DashboardPage() {
                 Latest shared bills with transparent split impact
               </p>
             </div>
-          {groups.length > 0 && (
-            <Link
-              to={`/groups/${groups[0].id}/expenses`}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
-            >
-              Expense history
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          )}
+            {groups.length > 0 && (
+              <Link
+                to={`/groups/${groups[0].id}/expenses`}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
+              >
+                Expense history
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            )}
           </div>
 
           {recentExpenses.length === 0 ? (
@@ -335,41 +336,40 @@ export function DashboardPage() {
             />
           ) : (
             <ul className="divide-y divide-border-subtle">
-            {recentExpenses.map((exp) => (
-              <li key={exp.id} className="py-3 first:pt-0 last:pb-0">
-                <Link
-                  to={`/expenses/${exp.id}`}
-                  className="flex items-center justify-between gap-4 rounded-xl px-2 py-1.5 transition-colors hover:bg-canvas"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-charcoal">
-                        {exp.title}
-                      </span>
-                      <Badge variant="neutral">{exp.splitType}</Badge>
+              {recentExpenses.map((exp) => (
+                <li key={exp.id} className="py-3 first:pt-0 last:pb-0">
+                  <Link
+                    to={`/expenses/${exp.id}`}
+                    className="flex items-center justify-between gap-4 rounded-xl px-2 py-1.5 transition-colors hover:bg-canvas"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold text-charcoal">
+                          {exp.title}
+                        </span>
+                        <Badge variant="neutral">{exp.splitType}</Badge>
+                      </div>
+                      <p className="mt-0.5 text-xs text-charcoal-muted">
+                        Paid by <strong className="text-charcoal">{exp.paidByName}</strong> ·{' '}
+                        {exp.groupName} · {exp.date}
+                      </p>
                     </div>
-                    <p className="mt-0.5 text-xs text-charcoal-muted">
-                      Paid by <strong className="text-charcoal">{exp.paidByName}</strong> ·{' '}
-                      {exp.groupName} · {exp.date}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="money-figure text-sm font-bold text-charcoal">
-                      {formatCents(exp.amountCents)}
-                    </p>
-                    <p
-                      className={`money-figure text-xs font-semibold ${
-                        exp.yourDeltaCents >= 0 ? 'text-positive' : 'text-negative'
-                      }`}
-                    >
-                      {exp.yourDeltaCents >= 0
-                        ? `You lent ${formatCents(exp.yourDeltaCents)}`
-                        : `You owe ${formatCents(Math.abs(exp.yourDeltaCents))}`}
-                    </p>
-                  </div>
-                </Link>
-              </li>
-            ))}
+                    <div className="shrink-0 text-right">
+                      <p className="money-figure text-sm font-bold text-charcoal">
+                        {formatCents(exp.amountCents)}
+                      </p>
+                      <p
+                        className={`money-figure text-xs font-semibold ${exp.yourDeltaCents >= 0 ? 'text-positive' : 'text-negative'
+                          }`}
+                      >
+                        {exp.yourDeltaCents >= 0
+                          ? `You lent ${formatCents(exp.yourDeltaCents)}`
+                          : `You owe ${formatCents(Math.abs(exp.yourDeltaCents))}`}
+                      </p>
+                    </div>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
         </section>
