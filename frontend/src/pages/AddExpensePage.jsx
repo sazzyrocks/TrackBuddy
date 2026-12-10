@@ -20,6 +20,22 @@ const EXPENSE_CATEGORIES = [
   'Entertainment',
 ];
 
+function buildEqualPercentInputs(targetMembers, allMembers = []) {
+  const pctMap = {};
+  for (const m of allMembers) {
+    pctMap[m.id] = '0.00';
+  }
+  const n = targetMembers.length;
+  if (n > 0) {
+    const baseBps = Math.floor(10000 / n);
+    const remBps = 10000 % n;
+    targetMembers.forEach((m, idx) => {
+      pctMap[m.id] = ((baseBps + (idx < remBps ? 1 : 0)) / 100).toFixed(2);
+    });
+  }
+  return pctMap;
+}
+
 export function AddExpensePage() {
   const { expenseId } = useParams();
   const isEditing = Boolean(expenseId);
@@ -40,6 +56,7 @@ export function AddExpensePage() {
   const [amountInput, setAmountInput] = useState('');
   const [paidById, setPaidById] = useState('');
   const paidByRef = useRef('');
+  const percentDirtyRef = useRef(false);
   const [category, setCategory] = useState('General');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [splitType, setSplitType] = useState(hasExplicitSplit ? initialSplitParam : 'EQUAL');
@@ -50,6 +67,13 @@ export function AddExpensePage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const handleRetry = () => {
+    setLoading(true);
+    setError('');
+    setReloadKey((k) => k + 1);
+  };
 
   // Load groups (and existing expense when editing)
   useEffect(() => {
@@ -66,25 +90,42 @@ export function AddExpensePage() {
           if (!active) return;
           const exp = expRes.expense;
           const grpMembers = expRes.groupMembers || [];
+          const splitIds = (exp.splits || []).map((s) => s.userId);
           setGroupId(String(exp.groupId));
           setMembers(grpMembers);
           setTitle(exp.title);
           setDescription(exp.description || '');
           setAmountInput((exp.amountCents / 100).toFixed(2));
           setPaidById(String(exp.paidById));
+          paidByRef.current = String(exp.paidById);
           setCategory(exp.category || 'General');
           setDate(exp.date || new Date().toISOString().slice(0, 10));
           setSplitType(exp.splitType || 'EQUAL');
-          setIncludedIds((exp.splits || []).map((s) => s.userId));
+          setIncludedIds(splitIds);
 
           const nextExact = {};
-          const nextPct = {};
           for (const s of exp.splits || []) {
             nextExact[s.userId] = (s.shareCents / 100).toFixed(2);
-            nextPct[s.userId] = ((s.percentageBps || 0) / 100).toFixed(2);
           }
           setExactInputs(nextExact);
-          setPercentInputs(nextPct);
+
+          if (exp.splitType === 'PERCENT') {
+            percentDirtyRef.current = true;
+            const nextPct = {};
+            for (const s of exp.splits || []) {
+              nextPct[s.userId] = ((s.percentageBps || 0) / 100).toFixed(2);
+            }
+            setPercentInputs(nextPct);
+          } else {
+            percentDirtyRef.current = false;
+            const includedMembers = grpMembers.filter((m) => splitIds.includes(m.id));
+            setPercentInputs(
+              buildEqualPercentInputs(
+                includedMembers.length > 0 ? includedMembers : grpMembers,
+                grpMembers
+              )
+            );
+          }
         } else {
           const targetGroup =
             loadedGroups.find((g) => String(g.id) === String(initialGroupId)) || loadedGroups[0];
@@ -101,7 +142,7 @@ export function AddExpensePage() {
     return () => {
       active = false;
     };
-  }, [expenseId, isEditing, initialGroupId]);
+  }, [expenseId, isEditing, initialGroupId, reloadKey]);
 
   // Load group members whenever groupId changes (in create mode)
   useEffect(() => {
@@ -117,23 +158,18 @@ export function AddExpensePage() {
         if (!hasExplicitSplit && res.group?.defaultSplitType) {
           setSplitType(res.group.defaultSplitType);
         }
-        if (!paidByRef.current && grpMembers.length > 0) {
+        const currentStillMember = grpMembers.some((m) => String(m.id) === paidByRef.current);
+        if ((!paidByRef.current || !currentStillMember) && grpMembers.length > 0) {
           const defaultPayer = grpMembers.find((m) => m.id === user?.id) || grpMembers[0];
           if (defaultPayer) {
             paidByRef.current = String(defaultPayer.id);
             setPaidById(String(defaultPayer.id));
           }
+        } else if (grpMembers.length === 0) {
+          paidByRef.current = '';
+          setPaidById('');
         }
-        const n = grpMembers.length;
-        const pctMap = {};
-        if (n > 0) {
-          const baseBps = Math.floor(10000 / n);
-          const remBps = 10000 % n;
-          grpMembers.forEach((m, idx) => {
-            pctMap[m.id] = ((baseBps + (idx < remBps ? 1 : 0)) / 100).toFixed(2);
-          });
-        }
-        setPercentInputs(pctMap);
+        setPercentInputs(buildEqualPercentInputs(grpMembers, grpMembers));
       })
       .catch((err) => {
         if (active) setError(err.message || 'Failed to load group members.');
@@ -141,7 +177,7 @@ export function AddExpensePage() {
     return () => {
       active = false;
     };
-  }, [groupId, isEditing, user?.id, hasExplicitSplit]);
+  }, [groupId, isEditing, user?.id, hasExplicitSplit, reloadKey]);
 
   const totalCents = toCents(amountInput);
 
@@ -182,6 +218,17 @@ export function AddExpensePage() {
       ),
     [activeParticipants, percentInputs]
   );
+
+  const handleSelectSplitType = (nextType) => {
+    if (
+      nextType === 'PERCENT' &&
+      (!percentDirtyRef.current || percentSumBps === 0) &&
+      activeParticipants.length > 0
+    ) {
+      setPercentInputs(buildEqualPercentInputs(activeParticipants, members));
+    }
+    setSplitType(nextType);
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -276,7 +323,7 @@ export function AddExpensePage() {
         }
       />
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={error} onRetry={handleRetry} />
 
       <form onSubmit={handleSubmit} noValidate className="space-y-6">
         <div className="grid grid-cols-1 gap-4 rounded-2xl border border-border-subtle bg-surface p-6 shadow-xs sm:grid-cols-2">
@@ -289,7 +336,14 @@ export function AddExpensePage() {
               name="groupId"
               disabled={isEditing}
               value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
+              onChange={(e) => {
+                paidByRef.current = '';
+                percentDirtyRef.current = false;
+                setPaidById('');
+                setExactInputs({});
+                setError('');
+                setGroupId(e.target.value);
+              }}
               className="mt-1.5 w-full rounded-xl border border-border-subtle bg-canvas px-3.5 py-2.5 text-sm text-charcoal outline-none focus:border-brand disabled:opacity-60"
             >
               {groups.map((g) => (
@@ -424,7 +478,8 @@ export function AddExpensePage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => setSplitType('EQUAL')}
+                aria-pressed={splitType === 'EQUAL'}
+                onClick={() => handleSelectSplitType('EQUAL')}
                 className={`rounded-xl border p-3.5 text-left transition-colors ${
                   splitType === 'EQUAL'
                     ? 'border-brand bg-brand-soft'
@@ -439,8 +494,9 @@ export function AddExpensePage() {
 
               <button
                 type="button"
+                aria-pressed={splitType !== 'EQUAL'}
                 onClick={() => {
-                  if (splitType === 'EQUAL') setSplitType('EXACT');
+                  if (splitType === 'EQUAL') handleSelectSplitType('EXACT');
                 }}
                 className={`rounded-xl border p-3.5 text-left transition-colors ${
                   splitType !== 'EQUAL'
@@ -469,7 +525,8 @@ export function AddExpensePage() {
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setSplitType(tab.id)}
+                    aria-pressed={splitType === tab.id}
+                    onClick={() => handleSelectSplitType(tab.id)}
                     className={`rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                       splitType === tab.id
                         ? 'bg-surface text-charcoal shadow-xs'
@@ -539,12 +596,13 @@ export function AddExpensePage() {
                             max="100"
                             aria-label={`Percentage for ${member.name}`}
                             value={percentInputs[member.id] ?? ''}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              percentDirtyRef.current = true;
                               setPercentInputs((prev) => ({
                                 ...prev,
                                 [member.id]: e.target.value,
-                              }))
-                            }
+                              }));
+                            }}
                             className="money-figure w-20 rounded-lg border border-border-subtle bg-surface px-2 py-1.5 text-right text-sm text-charcoal outline-none focus:border-brand"
                           />
                           <span className="text-xs font-semibold text-charcoal-muted">%</span>
